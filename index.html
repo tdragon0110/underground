@@ -148,7 +148,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
   <h2><span class="n">3</span>Chọn chế độ</h2>
   <div class="modes">
     <button data-mode="best">🔎 <b>Tìm đội tốt nhất</b><br><small>Thử mọi tổ hợp 3 con trong các Pokémon được tick ở tab 1</small></button>
-    <button data-mode="compare">⚖️ <b>So sánh các đội</b><br><small>Chạy và xếp hạng các đội trong danh sách đội</small></button>
+    <button data-mode="target">🎯 <b>Tối ưu theo mục tiêu</b><br><small>Chọn trước 0–2 con, tìm top 3 tổ hợp bù vào tốt nhất</small></button>
     <button data-mode="single">🧪 <b>Test 1 đội</b><br><small>Chạy một đội và xem kết quả chi tiết</small></button>
   </div>
   <div class="mode-box" id="modeBest">
@@ -157,9 +157,10 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
     <div class="chips" id="bestChips"></div>
     <p class="note">Quy trình: mỗi tổ hợp chạy 3 lần, giữ 20% tốt nhất chạy tiếp 15 lần, 3 đội đứng đầu chạy đủ số lần đã chọn. Nên tick ≤ 12–15 con cho nhanh.</p>
   </div>
-  <div class="mode-box" id="modeCompare">
-    <div id="teams"></div>
-    <button id="addTeamBtn" disabled>+ Thêm đội</button>
+  <div class="mode-box" id="modeTarget">
+    <div id="targetPick"></div>
+    <p class="note" id="targetInfo"></p>
+    <p class="note">Chọn trước 0, 1 hoặc 2 con (bất kỳ con nào trong danh sách tab 1). Các con còn thiếu được chọn trong những con <b>được tick</b> ở tab 1; mỗi đội gồm 3 loài khác nhau (ví dụ không ghép Kyurem White với Kyurem Black). Chọn <b>một</b> biome ở mục 4.</p>
   </div>
   <div class="mode-box" id="modeSingle">
     <div id="singleTeam"></div>
@@ -319,7 +320,8 @@ async function jobCompare(j){
 }
 function combos(n,k){const res=[],c=[];(function rec(s){if(c.length===k){res.push([...c]);return}for(let i=s;i<n;i++){c.push(i);rec(i+1);c.pop()}})(0);return res}
 async function jobSearch(j){
-  const all=combos(j.roster.length,3), FINAL=Math.max(15,j.runs);
+  const FX=j.fixed||[], FL=j.fixedLabels||[];
+  const all=combos(j.roster.length,3-FX.length).filter(ix=>new Set(ix.map(x=>j.roster[x].num??('u'+x))).size===ix.length), FINAL=Math.max(15,j.runs);
   let cand=all.map(ix=>({ix,recs:[]}));
   const keep1=Math.min(cand.length,Math.max(15,Math.ceil(cand.length*0.2))), keep2=Math.min(3,keep1);
   const stages=[[3,keep1],[15,keep2],[FINAL,0]];
@@ -328,7 +330,7 @@ async function jobSearch(j){
   for(let st=0;st<stages.length;st++){
     const [target,keep]=stages[st];
     for(const c of cand){ while(c.recs.length<target){ if(cancel) return {cancelled:true};
-        c.recs.push(await runOnce(c.ix.map(x=>j.roster[x].spec),j.theme,j.from)); done++;
+        c.recs.push(await runOnce([...FX,...c.ix.map(x=>j.roster[x].spec)],j.theme,j.from)); done++;
         if(done%2===0) post({type:'progress',done,tot,stage:st+1}); await tick(); } }
     cand.sort((a,b)=>mean(b)-mean(a));
     if(st===1) shortlist=cand.slice(0,10).map(c=>c);
@@ -336,8 +338,8 @@ async function jobSearch(j){
   }
   const finalSet=new Set(cand); 
   const rest=(shortlist||[]).filter(c=>!finalSet.has(c));
-  const ordered=[...cand.sort((a,b)=>mean(b)-mean(a)),...rest.sort((a,b)=>mean(b)-mean(a))].slice(0,10);
-  return {out:ordered.map(c=>({ix:c.ix,labels:c.ix.map(x=>j.roster[x].label),recs:c.recs,full:finalSet.has(c)})),combos:all.length,theme:j.theme};
+  const ordered=[...cand.sort((a,b)=>mean(b)-mean(a)),...rest.sort((a,b)=>mean(b)-mean(a))].slice(0,j.top||10);
+  return {out:ordered.map(c=>({ix:c.ix,labels:[...FL,...c.ix.map(x=>j.roster[x].label)],recs:c.recs,full:finalSet.has(c)})),combos:all.length,theme:j.theme};
 }
 window.addEventListener('message',async ev=>{
   const d=ev.data||{};
@@ -487,18 +489,22 @@ async function poolCompare(j,onProg){
   return {out};
 }
 const PREFILTER_K=14;
+function kcombos(idx,k,ok){const res=[],c=[];(function rec(st){if(c.length===k){res.push([...c]);return}for(let i=st;i<idx.length;i++){c.push(idx[i]);if(ok(c))rec(i+1);c.pop()}})(0);return res}
 async function poolSearch(j,onProg){
   poolCancel=false;
+  const FX=j.fixed||[], FL=j.fixedLabels||[], need=3-FX.length;
+  const KMAX=need===3?PREFILTER_K:need===2?28:Infinity;
   let idx=j.roster.map((_,i)=>i), pre=null;
-  if(j.roster.length>PREFILTER_K){
-    // vòng lọc: chấm điểm từng con (đội 3 bản sao của chính nó, 4 lần) rồi giữ 14 con mạnh nhất
+  if(j.roster.length>KMAX){
+    // vòng lọc: chấm điểm từng con (ghép với các con chọn trước, phần còn lại là bản sao của chính nó; 4 lần)
     const sc=j.roster.map(()=>[]); let d0=0; const t0=j.roster.length*4;
-    try{await Promise.all(j.roster.map((r,i)=>runChunks([r.spec,r.spec,r.spec],j.theme,j.from,4,j.region,x=>{sc[i].push(...x);d0+=x.length;onProg(d0,t0,0);})));}
+    try{await Promise.all(j.roster.map((r,i)=>runChunks([...FX,...Array(need).fill(r.spec)],j.theme,j.from,4,j.region,x=>{sc[i].push(...x);d0+=x.length;onProg(d0,t0,0);})));}
     catch(e){if(e==='cancelled'||poolCancel) return {cancelled:true}; throw e;}
     const m=sc.map(a=>a.reduce((x,y)=>x+y.f,0)/a.length);
-    idx=idx.sort((a,b)=>m[b]-m[a]).slice(0,PREFILTER_K); pre={kept:idx.map(i=>j.roster[i].label),n:j.roster.length};
+    idx=idx.sort((a,b)=>m[b]-m[a]).slice(0,KMAX); pre={kept:idx.map(i=>j.roster[i].label),n:j.roster.length,k:KMAX};
   }
-  const combos=[];const N=idx.length;for(let a=0;a<N;a++)for(let b=a+1;b<N;b++)for(let c=b+1;c<N;c++)combos.push([idx[a],idx[b],idx[c]]);
+  const numOk=c=>new Set(c.map(x=>j.roster[x].num??('u'+x))).size===c.length;
+  const combos=kcombos(idx,need,numOk);
   let cand=combos.map(ix=>({ix,recs:[]})); const FINAL=Math.max(15,j.runs);
   const keep1=Math.min(cand.length,Math.max(15,Math.ceil(cand.length*0.2))),keep2=Math.min(3,keep1);
   const tot=cand.length*3+keep1*12+keep2*(FINAL-15); let done=0, shortlist=null;
@@ -506,13 +512,13 @@ async function poolSearch(j,onProg){
   const stages=[[3,keep1],[15,keep2],[FINAL,0]];
   try{
     for(let st=0;st<stages.length;st++){const [target,keep]=stages[st];
-      await Promise.all(cand.map(c=>{const need=target-c.recs.length; if(need<=0) return null;
-        return runChunks(c.ix.map(x=>j.roster[x].spec),j.theme,j.from,need,j.region,r=>{c.recs.push(...r);done+=r.length;onProg(done,tot,st+1);});}));
+      await Promise.all(cand.map(c=>{const need2=target-c.recs.length; if(need2<=0) return null;
+        return runChunks([...FX,...c.ix.map(x=>j.roster[x].spec)],j.theme,j.from,need2,j.region,r=>{c.recs.push(...r);done+=r.length;onProg(done,tot,st+1);});}));
       cand.sort((a,b)=>mean(b)-mean(a)); if(st===1) shortlist=cand.slice(0,10); if(keep>0) cand=cand.slice(0,keep);}
   }catch(e){if(e==='cancelled'||poolCancel) return {cancelled:true}; throw e;}
   const fin=new Set(cand); const rest=(shortlist||[]).filter(c=>!fin.has(c));
-  const ordered=[...cand.sort((a,b)=>mean(b)-mean(a)),...rest.sort((a,b)=>mean(b)-mean(a))].slice(0,10);
-  return {out:ordered.map(c=>({ix:c.ix,labels:c.ix.map(x=>j.roster[x].label),recs:c.recs,full:fin.has(c)})),combos:combos.length,theme:j.theme,pre};
+  const ordered=[...cand.sort((a,b)=>mean(b)-mean(a)),...rest.sort((a,b)=>mean(b)-mean(a))].slice(0,j.top||10);
+  return {out:ordered.map(c=>({ix:c.ix,labels:[...FL,...c.ix.map(x=>j.roster[x].label)],recs:c.recs,full:fin.has(c)})),combos:combos.length,theme:j.theme,pre};
 }
 // dispatch a job either to the worker pool (fast) or to the single sandboxed engine (fallback)
 function dispatch(kind,payload,owner){
@@ -527,11 +533,12 @@ function dispatch(kind,payload,owner){
 
 
 // ---------- State ----------
-let state={roster:[],teams:[],single:{uids:['','','']},settings:{theme:'volcanic',from:1,runs:100,region:'unova',tab:'1',mode:'best'}};
+let state={roster:[],teams:[],single:{uids:['','','']},target:{uids:['','']},settings:{theme:'volcanic',from:1,runs:100,region:'unova',tab:'1',mode:'best'}};
 try{const s=JSON.parse(localStorage.getItem(LS_KEY)||'null'); if(s&&Array.isArray(s.roster)) state=Object.assign(state,s);}catch(e){}
 if(!state.settings.v2){state.settings.runs=100;state.settings.v2=1;}
 if(!state.single||!Array.isArray(state.single.uids)) state.single={uids:['','','']};
-if(!state.settings.mode) state.settings.mode='best';
+if(!state.settings.mode||state.settings.mode==='compare') state.settings.mode='target';
+if(!state.target||!Array.isArray(state.target.uids)) state.target={uids:['','']};
 // chuyển dữ liệu cũ (nhiều chỉ số thích) sang 1 Thích / 1 Ghét
 for(const m of state.roster){ if(m.likes){ if(m.like==null) m.like=(m.likes.find(x=>x&&x[0])||[''])[0]||''; delete m.likes; } if(m.like&&m.like===m.hate) m.like=''; }
 const save=()=>{try{localStorage.setItem(LS_KEY,JSON.stringify(state))}catch(e){}};
@@ -665,7 +672,7 @@ function renderRoster(){
         if(m.like&&m.like===m.hate){ const other=f==='like'?'hate':'like'; m[other]=''; tr.querySelector(`[data-f=${other}]`).value=''; alert('Thích và Ghét không thể là cùng một chỉ số.'); } }
       if(f!=='pick'){save(); refreshInfo(m,tr,ban); renderTeams();} else {save(); renderBest();}
     });
-    tr.querySelector('[data-act=del]').onclick=()=>{state.roster.splice(i,1);state.teams.forEach(t=>t.uids=t.uids.map(u=>u===m.uid?'':u));state.single.uids=state.single.uids.map(u=>u===m.uid?'':u);save();renderRoster();renderTeams();};
+    tr.querySelector('[data-act=del]').onclick=()=>{state.roster.splice(i,1);state.teams.forEach(t=>t.uids=t.uids.map(u=>u===m.uid?'':u));state.single.uids=state.single.uids.map(u=>u===m.uid?'':u);state.target.uids=state.target.uids.map(u=>u===m.uid?'':u);save();renderRoster();renderTeams();};
     tb.appendChild(tr); tb.appendChild(ban);
     refreshInfo(m,tr,ban);
   });
@@ -682,19 +689,42 @@ function refreshInfo(m,tr,banRow){
   send({type:'info',id,spec:specOf(m)});
 }
 
-function renderTeams(){
-  const box=$('#teams'); box.innerHTML='';
-  if(!state.teams.length) state.teams.push({uid:uid(),uids:['','','']});
-  state.teams.forEach((t,ti)=>{
-    const d=document.createElement('div'); d.className='team';
-    d.innerHTML=`<b>Đội ${ti+1}</b>`+[0,1,2].map(k=>`<select data-k="${k}"><option value="">— chọn —</option>${state.roster.map((m,i)=>`<option value="${m.uid}"${t.uids[k]===m.uid?' selected':''}>${esc(rosterLabel(m,i))}</option>`).join('')}</select>`).join('')+`<button class="danger sm" data-act="del">Xoá đội</button>`;
-    d.addEventListener('change',e=>{const k=e.target.dataset.k; if(k==null)return; t.uids[+k]=e.target.value; save();});
-    d.querySelector('[data-act=del]').onclick=()=>{state.teams.splice(ti,1);save();renderTeams();};
-    box.appendChild(d);
-  });
-  renderSingle(); if(meta) renderBest();
+function renderTeams(){ renderSingle(); renderTarget(); if(meta) renderBest(); }
+function numOfMon(m){const sp=speciesById[m.id]; return sp?sp.num:m.id}
+function renderTarget(){
+  const box=$('#targetPick'); if(!box) return;
+  const opts=u=>'<option value="">— không chọn —</option>'+state.roster.map((m,i)=>`<option value="${m.uid}"${u===m.uid?' selected':''}>${esc(rosterLabel(m,i))}</option>`).join('');
+  box.innerHTML=`<div class="team"><b>Chọn trước</b><select data-fx="0">${opts(state.target.uids[0])}</select><select data-fx="1">${opts(state.target.uids[1])}</select></div>`;
+  box.querySelector('.team').addEventListener('change',e=>{const k=e.target.dataset.fx; if(k==null)return; state.target.uids[+k]=e.target.value; save(); targetInfo();});
+  targetInfo();
 }
-$('#addTeamBtn').onclick=()=>{state.teams.push({uid:uid(),uids:['','','']});save();renderTeams();};
+function targetSetup(){
+  const byUid=Object.fromEntries(state.roster.map((m,i)=>[m.uid,{m,i}]));
+  const fu=[...new Set(state.target.uids.filter(u=>u&&byUid[u]))];
+  const fixed=fu.map(u=>byUid[u]); const fnums=fixed.map(x=>numOfMon(x.m));
+  if(new Set(fnums).size<fnums.length) return {err:'2 con chọn trước là cùng một loài. Mỗi đội cần 3 loài khác nhau.'};
+  const pool=state.roster.map((m,i)=>({m,i})).filter(x=>x.m.pick!==false&&!fu.includes(x.m.uid)&&!fnums.includes(numOfMon(x.m)));
+  return {fixed,pool,need:3-fixed.length};
+}
+function targetInfo(){
+  const el=$('#targetInfo'); if(!el) return; if(!meta){el.textContent='';return;}
+  const t=targetSetup(); if(t.err){el.innerHTML='<span class="err">'+esc(t.err)+'</span>';return;}
+  const n=t.pool.length, K=t.need===3?14:t.need===2?28:Infinity, k=Math.min(n,K);
+  let c=1; for(let i=0;i<t.need;i++) c=c*(k-i)/(i+1); c=Math.max(0,Math.round(c));
+  el.innerHTML=(t.fixed.length?`Đã chọn trước <b>${t.fixed.length}</b> con → tìm <b>${t.need}</b> con còn thiếu`:'Chưa chọn trước con nào → tìm cả <b>3</b> con')+
+    ` trong <b>${n}</b> Pokémon được tick ở tab 1`+(n>K?` (chấm điểm trước, giữ ${K} con hợp nhất)`:'')+` → khoảng <b>${c}</b> tổ hợp. Kết quả: <b>top 3</b> đội có trung bình tầng cao nhất.`;
+}
+function runTarget(){
+  if(anyBusy()){alert('Đang có một mô phỏng khác chạy.');return;}
+  const th=$('#themeSel').value; if(th==='*'){alert('Hãy chọn MỘT biome để tối ưu (mỗi chuyến chỉ có một biome).');return;}
+  const t=targetSetup(); if(t.err){alert(t.err);return;}
+  if(t.pool.length<t.need){alert('Chưa đủ Pokémon để ghép: còn '+t.pool.length+' con hợp lệ được tick ở tab 1, cần ít nhất '+t.need+'.');return;}
+  const roster=t.pool.map(x=>({label:rosterLabel(x.m,x.i),spec:specOf(x.m),num:numOfMon(x.m)}));
+  const fixedLabels=t.fixed.map(x=>rosterLabel(x.m,x.i));
+  curJob={kind:'search',target:true,theme:th,poolUids:t.pool.map(x=>x.m.uid),fixedUids:t.fixed.map(x=>x.m.uid),fixedLabels};
+  setBusy(true); t0=Date.now(); setProg(0,1);
+  dispatch('search',{roster,fixed:t.fixed.map(x=>specOf(x.m)),fixedLabels,top:3,theme:th,from:+$('#fromSel').value,runs:+$('#runsSel').value,region:$('#regionSel').value},'sim');
+}
 function teamSelects(uids){return [0,1,2].map(k=>`<select data-k="${k}"><option value="">— chọn —</option>${state.roster.map((m,i)=>`<option value="${m.uid}"${uids[k]===m.uid?' selected':''}>${esc(rosterLabel(m,i))}</option>`).join('')}</select>`).join('')}
 function renderSingle(){
   const box=$('#singleTeam'); if(!box) return;
@@ -712,13 +742,13 @@ function renderBest(){
 $('#tickAll').onclick=()=>{state.roster.forEach(m=>m.pick=true);save();renderRoster();renderBest();};
 $('#tickNone').onclick=()=>{state.roster.forEach(m=>m.pick=false);save();renderRoster();renderBest();};
 $('#goTab1').onclick=()=>document.querySelector('nav.tabs button[data-tab="1"]').click();
-const MODE_BTN={best:'🔎 Tìm đội tốt nhất',compare:'▶ So sánh các đội',single:'▶ Chạy test đội'};
+const MODE_BTN={best:'🔎 Tìm đội tốt nhất',target:'🎯 Tìm top 3 đội bù',single:'▶ Chạy test đội'};
 function setMode(mo){
   state.settings.mode=mo; save();
   document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',b.dataset.mode===mo));
-  $('#modeBest').classList.toggle('on',mo==='best'); $('#modeCompare').classList.toggle('on',mo==='compare'); $('#modeSingle').classList.toggle('on',mo==='single');
+  $('#modeBest').classList.toggle('on',mo==='best'); $('#modeTarget').classList.toggle('on',mo==='target'); $('#modeSingle').classList.toggle('on',mo==='single');
   $('#goBtn').textContent=MODE_BTN[mo];
-  if(mo==='best') renderBest();
+  if(mo==='best') renderBest(); if(mo==='target') targetInfo();
 }
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 for(const [sel,key,num] of [['#themeSel','theme',0],['#fromSel','from',1],['#runsSel','runs',1],['#regionSel','region',0]])
@@ -754,12 +784,12 @@ function runBest(){
   const th=$('#themeSel').value; if(th==='*'){alert('Hãy chọn MỘT biome để tìm đội tốt nhất (mỗi chuyến chỉ có một biome).');return;}
   const pool=state.roster.map((m,i)=>({m,i})).filter(x=>x.m.pick!==false);
   if(pool.length<3){alert('Cần tick ít nhất 3 Pokémon ở tab 1.');return;}
-  const roster=pool.map(x=>({label:rosterLabel(x.m,x.i),spec:specOf(x.m)}));
-  curJob={kind:'search',theme:th,poolUids:pool.map(x=>x.m.uid)};
+  const roster=pool.map(x=>({label:rosterLabel(x.m,x.i),spec:specOf(x.m),num:numOfMon(x.m)}));
+  curJob={kind:'search',theme:th,poolUids:pool.map(x=>x.m.uid),fixedUids:[],fixedLabels:[]};
   setBusy(true); t0=Date.now(); setProg(0,1);
   dispatch('search',{roster,theme:th,from:+$('#fromSel').value,runs:+$('#runsSel').value,region:$('#regionSel').value},'sim');
 }
-$('#goBtn').onclick=()=>{const mo=state.settings.mode; if(mo==='best') runBest(); else runCompare(mo==='single');};
+$('#goBtn').onclick=()=>{const mo=state.settings.mode; if(mo==='best') runBest(); else if(mo==='target') runTarget(); else runCompare(true);};
 
 // ---------- Results dashboard ----------
 const MILES=[100,150,200,300,400,500];
@@ -802,21 +832,22 @@ function renderDash(){
   const teams=lastRes.teams;
   let h='';
   if(lastRes.kind==='search'){
-    h+=`<h3 style="font-size:15px">Top đội cho ${esc(THEME_VI[lastRes.theme]||lastRes.theme)} <span class="mut small">(đã thử ${lastRes.combos} tổ hợp; 3 đội đứng đầu được chạy đủ ${lastRes.runs} lần)</span></h3>`;
-    if(lastRes.pre) h+=`<p class="note">Vòng lọc: từ ${lastRes.pre.n} con đã tick, giữ 14 con mạnh nhất ở biome này: ${lastRes.pre.kept.map(l=>esc(l.replace(/^\d+\.\s*/,''))).join(', ')}.</p>`;
+    h+=`<h3 style="font-size:15px">${lastRes.target?'Top 3 đội bù':'Top đội'} cho ${esc(THEME_VI[lastRes.theme]||lastRes.theme)} <span class="mut small">(đã thử ${lastRes.combos} tổ hợp; 3 đội đứng đầu được chạy đủ ${lastRes.runs} lần)</span></h3>`;
+    if(lastRes.fixedLabels&&lastRes.fixedLabels.length) h+=`<p class="note">Chọn trước: <b>${lastRes.fixedLabels.map(l=>esc(l.replace(/^\d+\.\s*/,''))).join(' · ')}</b></p>`;
+    if(lastRes.pre) h+=`<p class="note">Vòng lọc: từ ${lastRes.pre.n} con đã tick, giữ ${lastRes.pre.k||14} con hợp nhất ở biome này: ${lastRes.pre.kept.map(l=>esc(l.replace(/^\d+\.\s*/,''))).join(', ')}.</p>`;
   }
   if(teams.length>1){
     const ths=[...new Set(teams.flatMap(t=>Object.keys(t.byTheme)))];
     const order=teams.map((t,i)=>({t,i,a:agg(Object.values(t.byTheme).flat())})).sort((x,y)=>y.a.mean-x.a.mean);
     h+=`<div style="overflow:auto"><table class="btbl"><tr><th>Đội</th><th>Runs</th><th>Mean floor</th>${ths.length>1?ths.map(t=>`<th>${BIOME[t]}</th>`).join(''):'<th>Median</th><th>Min–max</th>'}<th>Floor 500 rate</th><th>Lost to guard</th>${lastRes.kind==='search'?'<th></th>':''}</tr>`+
-      order.map(({t,i,a},k)=>`<tr${i===viewIdx?' class="best"':''}><td style="white-space:normal">${k+1}. ${esc(t.label)}${t.full===false?' <span class="mut small">(sơ bộ)</span>':''}</td><td>${a.n}</td><td><b>${f1(a.mean)}</b> <span class="mut small">±${f1(1.96*a.se)}</span></td>${ths.length>1?ths.map(th=>`<td>${t.byTheme[th]?f1(agg(t.byTheme[th]).mean):'–'}</td>`).join(''):`<td>${f1(a.med)}</td><td>${a.min}–${a.max}</td>`}<td>${pc1(a.r500)}</td><td>${pc1(a.guardLoss)}</td>${lastRes.kind==='search'?`<td><button class="sm" data-add="${i}">+ Đội</button></td>`:''}</tr>`).join('')+'</table></div>';
+      order.map(({t,i,a},k)=>`<tr${i===viewIdx?' class="best"':''}><td style="white-space:normal">${k+1}. ${esc(t.label)}${t.full===false?' <span class="mut small">(sơ bộ)</span>':''}</td><td>${a.n}</td><td><b>${f1(a.mean)}</b> <span class="mut small">±${f1(1.96*a.se)}</span></td>${ths.length>1?ths.map(th=>`<td>${t.byTheme[th]?f1(agg(t.byTheme[th]).mean):'–'}</td>`).join(''):`<td>${f1(a.med)}</td><td>${a.min}–${a.max}</td>`}<td>${pc1(a.r500)}</td><td>${pc1(a.guardLoss)}</td>${lastRes.kind==='search'?`<td><button class="sm" data-add="${i}" title="Đặt đội này vào chế độ Test 1 đội">→ Test đội</button></td>`:''}</tr>`).join('')+'</table></div>';
     h+='<div class="teamtabs">'+teams.map((t,i)=>`<button data-view="${i}" class="${i===viewIdx?'on':''}">${esc(t.short||('Đội '+(i+1)))}</button>`).join('')+'</div>';
   }
   h+=`<div class="dash"><h3 style="margin-top:4px">${esc(teams[viewIdx].label)}</h3>${dashboardHtml(teams[viewIdx],viewFilter)}</div>`;
   R.innerHTML=h; R.classList.remove('mut');
   R.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{viewIdx=+b.dataset.view;viewFilter='*';renderDash()});
   const fs=R.querySelector('[data-filter]'); if(fs) fs.onchange=()=>{viewFilter=fs.value;renderDash()};
-  R.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const t=teams[+b.dataset.add]; state.teams.push({uid:uid(),uids:t.ix.map(x=>curJob.poolUids[x])}); save(); renderTeams(); b.disabled=true; b.textContent='Đã thêm vào So sánh';});
+  R.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const t=teams[+b.dataset.add]; state.single.uids=[...t.uids]; save(); renderSingle(); b.disabled=true; b.textContent='Đã đặt vào Test 1 đội ✓';});
 }
 function onDone(d){
   setBusy(false); $('#progBar').style.width='100%';
@@ -828,8 +859,9 @@ function onDone(d){
     lastRes={kind:'compare',teams:out.map((t,i)=>({...t,short:'Đội '+(i+1)}))};
   } else {
     if(res.cancelled||!res.out) return;
-    lastRes={kind:'search',theme:res.theme,combos:res.combos,pre:res.pre||null,runs:+$('#runsSel').value,
-      teams:res.out.map((r,i)=>({label:r.labels.map(l=>l.replace(/^\d+\.\s*/,'')).join(' · '),short:'#'+(i+1),ix:r.ix,full:r.full,byTheme:{[res.theme]:r.recs}}))};
+    const fu=curJob.fixedUids||[];
+    lastRes={kind:'search',target:!!curJob.target,fixedLabels:curJob.fixedLabels||[],theme:res.theme,combos:res.combos,pre:res.pre||null,runs:+$('#runsSel').value,
+      teams:res.out.slice(0,curJob.target?3:10).map((r,i)=>({label:r.labels.map(l=>l.replace(/^\d+\.\s*/,'')).join(' · '),short:'#'+(i+1),ix:r.ix,uids:[...fu,...r.ix.map(x=>curJob.poolUids[x])],full:r.full,byTheme:{[res.theme]:r.recs}}))};
   }
   viewIdx=0; viewFilter='*'; renderDash();
 }
@@ -861,7 +893,7 @@ function renderTop(){
       const r300=recs.filter(r=>r.f>=300).length/recs.length;
       h+=`<tr${ri===0?' class="best"':''}><td class="rk">${ri+1}</td><td style="text-align:left"><div class="mons">${t.mons.map(topMonHtml).join('')}</div></td>
         <td><b>${f1(a.mean)}</b><br><span class="mut small">±${f1(1.96*a.se)}</span></td><td>${f1(a.med)}</td><td>${a.min}–${a.max}</td><td>${pc1(r300)}</td><td>${pc1(a.r500)}</td><td>${pc1(a.guardLoss)}</td>
-        <td><div class="acts"><button class="sm" data-topdash="${k}">${openDash[k]?'Ẩn chi tiết':'Chi tiết'}</button><button class="sm" data-topadd="${k}" title="Thêm 3 con này vào tab 1 và tạo đội ở tab 2">+ Danh sách</button><button class="sm" data-toprun="${k}" title="Chạy lại ${TOP?TOP.runs:100} lần trên máy bạn">Kiểm tra lại</button></div></td></tr>`;
+        <td><div class="acts"><button class="sm" data-topdash="${k}">${openDash[k]?'Ẩn chi tiết':'Chi tiết'}</button><button class="sm" data-topadd="${k}" title="Thêm 3 con này vào tab 1 và đặt vào chế độ Test 1 đội ở tab 2">+ Danh sách</button><button class="sm" data-toprun="${k}" title="Chạy lại ${TOP?TOP.runs:100} lần trên máy bạn">Kiểm tra lại</button></div></td></tr>`;
       if(openDash[k]) h+=`<tr><td colspan="9" style="text-align:left"><div class="subdash dash">${dashboardHtml({byTheme:{[th]:recs}},'*')}</div></td></tr>`;
     });
     h+='</table></div></div>';
@@ -871,7 +903,7 @@ function renderTop(){
   box.querySelectorAll('[data-topadd]').forEach(b=>b.onclick=()=>{
     const [th,ri]=b.dataset.topadd.split('|'); const t=TOP.biomes[th][+ri]; const uids=[];
     for(const m of t.mons){const u=uid(); uids.push(u); state.roster.push({uid:u,id:m.id,level:100,rank:5,shiny:!!m.shiny,like:m.like||'',hate:m.hate||'',ban:[...(m.ban||[])],pick:true});}
-    state.teams.push({uid:uid(),uids}); save(); if(meta){renderRoster();renderTeams();}
+    state.single.uids=uids; save(); if(meta){renderRoster();renderTeams();}
     b.disabled=true; b.textContent='Đã thêm ✓';
   });
   box.querySelectorAll('[data-toprun]').forEach(b=>b.onclick=()=>{
