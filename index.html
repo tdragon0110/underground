@@ -210,6 +210,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
       <select id="runsSel"><option>30</option><option>50</option><option selected>100</option><option>200</option><option>500</option></select></label>
     <label title="Quyết định Pokémon hoang dã có thể gặp">Liên Minh mới nhất đã thắng:
       <select id="regionSel"></select></label>
+    <label title="Khi máy đang chạy việc nặng khác (cmd, AmiBroker…), giảm số luồng để máy đỡ giật">Số luồng:
+      <select id="threadSel"></select></label>
   </div>
   <div class="row" style="margin-top:10px">
     <button class="pri" id="goBtn" disabled>▶ Chạy</button>
@@ -221,7 +223,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
 </section>
 
 <section id="secRes">
-  <h2><span class="n">5</span>Kết quả</h2>
+  <h2><span class="n">5</span><span id="resTitle">Kết quả</span></h2>
   <div id="results" class="mut">Chưa có kết quả.</div>
   <p class="note">Mỗi lần chạy là một chuyến thám hiểm với xác suất ngẫu nhiên, dùng đúng bộ máy chiến đấu của game.
   Kết quả là <b>ước lượng</b>: chạy càng nhiều lần càng chính xác. Một chuyến thật trong game chỉ là một lần “tung xúc xắc”, nên có thể cao hoặc thấp hơn trung bình.</p>
@@ -446,6 +448,10 @@ function WORKER_SHIM(G){
   G.CDN='https://offline.invalid/';G.BUILD='offline';G.ONLINE=100;G.SPREAD=0;G.LEAVE=5;
   G.LANG_PICK={pref:'fr',lang:'fr',LANGS:['fr']};G.LANG_FILES={fr:[]};
   G.addEventListener('unhandledrejection',e=>e.preventDefault());
+  G.addEventListener('error',e=>{try{e.preventDefault()}catch(x){}});
+  // bộ máy game có đồng hồ chạy ngầm (thời tiết mỗi 30 giây…): bọc lại để lỗi trong đó không làm hỏng luồng
+  {const st=G.setTimeout.bind(G),si=G.setInterval.bind(G),wrap=f=>typeof f==='function'?function(){try{return f.apply(this,arguments)}catch(x){}}:f;
+   G.setTimeout=function(f,t,...a){return st(wrap(f),t,...a)}; G.setInterval=function(f,t,...a){return si(wrap(f),t,...a)};}
   G.__FAST=true;
 }
 function WORKER_API(){
@@ -489,31 +495,51 @@ function patchCode(code){
 }
 function moduleNames(code){const m=code.match(/__seal:function\(\)\{if\(!qt\)\{var s=\{\};(\[[^\]]*\])/); try{return m?JSON.parse(m[1]):[]}catch(e){return []}}
 const POOL={ws:[],url:null,ready:0,failed:false,q:[],seq:0,pend:{}};
-function stopPool(){POOL.ws.forEach(x=>x.w.terminate());POOL.ws=[];POOL.ready=0;POOL.failed=false;POOL.q.forEach(t=>t.rej('cancelled'));POOL.q=[];for(const k in POOL.pend){POOL.pend[k].rej('cancelled');}POOL.pend={};if(POOL.url){URL.revokeObjectURL(POOL.url);POOL.url=null;}updPoolBadge();}
-function poolSize(){return Math.max(1,Math.min(8,navigator.hardwareConcurrency||2))}
+function stopPool(){POOL.ws.forEach(x=>{try{x.w.terminate()}catch(e){}});POOL.ws=[];POOL.ready=0;POOL.failed=false;POOL.q.forEach(t=>t.rej('cancelled'));POOL.q=[];for(const k in POOL.pend){POOL.pend[k].rej('cancelled');}POOL.pend={};if(POOL.url){URL.revokeObjectURL(POOL.url);POOL.url=null;}updPoolBadge();}
+function poolSize(){const hc=navigator.hardwareConcurrency||2;const want=+(state&&state.settings&&state.settings.threads)||0;return Math.max(1,Math.min(want||Math.min(8,hc),Math.max(1,hc)))}
+function spawnSlot(slot){
+  let w; try{w=new Worker(POOL.url)}catch(e){slot.dead=true;return false;}
+  slot.w=w; slot.ready=false; slot.dead=false; slot.busy=null; slot.t0=0;
+  w.onmessage=ev=>{const d=ev.data||{};
+    if(d.type==='ready'){slot.ready=true;POOL.ready++;updPoolBadge();pump();}
+    else if(d.type==='fail'){slot.dead=true;updPoolBadge();}
+    else if(d.type==='res'||d.type==='err'){const t=POOL.pend[d.id];delete POOL.pend[d.id];slot.busy=null;slot.t0=0;POOL.lastAct=Date.now();
+      if(t){d.type==='res'?t.res(d.recs):t.rej(new Error(d.msg));} pump();}};
+  // lỗi ngầm sau khi luồng đã sẵn sàng không làm hỏng việc đang chạy: bỏ qua; chỉ coi là hỏng nếu lỗi lúc khởi động
+  w.onerror=e=>{e.preventDefault&&e.preventDefault(); if(!slot.ready){slot.dead=true;updPoolBadge();}};
+  return true;
+}
+function restartSlot(slot,why){
+  try{slot.w.terminate()}catch(e){}
+  if(slot.busy){const t=POOL.pend[slot.busy];delete POOL.pend[slot.busy];slot.busy=null;
+    if(t){t.tries=(t.tries||0)+1; if(t.tries>2) t.rej(new Error('Một luồng bị treo nhiều lần liên tiếp. Hãy thử lại hoặc giảm số luồng.')); else POOL.q.unshift(t);}}
+  if(slot.ready) POOL.ready=Math.max(0,POOL.ready-1);
+  POOL.restarts=(POOL.restarts||0)+1; POOL.lastWhy=why;
+  spawnSlot(slot); updPoolBadge();
+}
 function startPool(code){
-  stopPool();
+  stopPool(); POOL.code=code; POOL.restarts=0;
   let src; try{const pc=patchCode(code); if(!pc) throw 0;
     src='('+WORKER_SHIM.toString()+')(self);\nself.__MODS='+JSON.stringify(moduleNames(code))+';\ntry{\n'+pc+'\n}catch(e){self.__LOADERR=String(e&&e.message||e)}\n('+WORKER_API.toString()+')();';
     POOL.url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));}catch(e){POOL.failed=true;updPoolBadge();return;}
   const n=poolSize();
-  for(let i=0;i<n;i++){
-    let w; try{w=new Worker(POOL.url)}catch(e){POOL.failed=true;break;}
-    const slot={w,ready:false,busy:null};
-    w.onmessage=ev=>{const d=ev.data||{};
-      if(d.type==='ready'){slot.ready=true;POOL.ready++;updPoolBadge();pump();}
-      else if(d.type==='fail'){slot.dead=true;updPoolBadge();}
-      else if(d.type==='res'||d.type==='err'){const t=POOL.pend[d.id];delete POOL.pend[d.id];slot.busy=null;
-        if(t){d.type==='res'?t.res(d.recs):t.rej(new Error(d.msg));} pump();}};
-    w.onerror=e=>{e.preventDefault&&e.preventDefault();slot.dead=true;if(slot.busy){const t=POOL.pend[slot.busy];delete POOL.pend[slot.busy];slot.busy=null;if(t){POOL.q.unshift(t);}}updPoolBadge();pump();};
-    POOL.ws.push(slot);
-  }
+  for(let i=0;i<n;i++){const slot={}; if(!spawnSlot(slot)){POOL.failed=true;break;} POOL.ws.push(slot);}
   updPoolBadge();
 }
+// canh gác: luồng nào giữ 1 việc quá lâu (bị treo) thì khởi động lại và giao việc lại; khi trang bị ẩn thì tạm dừng đếm giờ
+const STALL_MS=180000;
+setInterval(()=>{
+  const now=Date.now();
+  if(document.hidden){POOL.ws.forEach(sl=>{if(sl.busy)sl.t0=now});POOL.lastAct=now;return;}
+  for(const sl of POOL.ws){ if(sl.busy&&sl.t0&&now-sl.t0>STALL_MS) restartSlot(sl,'treo'); }
+  if(POOL.url&&(POOL.q.length||Object.keys(POOL.pend).length)&&!POOL.ws.some(sl=>!sl.dead)&&(POOL.restarts||0)<24) POOL.ws.forEach(sl=>restartSlot(sl,'mất luồng'));
+  if(busy) setProgNote();
+},5000);
+document.addEventListener('visibilitychange',()=>{const now=Date.now();POOL.ws.forEach(sl=>{if(sl.busy)sl.t0=now});POOL.lastAct=now;});
 function poolOk(){return POOL.ready>0}
 function updPoolBadge(){const b=$('#poolBadge'); if(!b) return; const alive=POOL.ws.filter(x=>x.ready&&!x.dead).length;
   if(alive){b.style.display='';b.textContent='⚡ '+alive+' luồng song song';} else b.style.display='none';}
-function pump(){for(const slot of POOL.ws){if(!slot.ready||slot.dead||slot.busy||!POOL.q.length)continue;const t=POOL.q.shift();const id=++POOL.seq;slot.busy=id;POOL.pend[id]=t;slot.w.postMessage({type:'run',id,team:t.team,theme:t.theme,from:t.from,n:t.n,region:t.region});}}
+function pump(){for(const slot of POOL.ws){if(!slot.ready||slot.dead||slot.busy||!POOL.q.length)continue;const t=POOL.q.shift();const id=++POOL.seq;slot.busy=id;slot.t0=Date.now();POOL.pend[id]=t;slot.w.postMessage({type:'run',id,team:t.team,theme:t.theme,from:t.from,n:t.n,region:t.region});}}
 function enqueue(task){return new Promise((res,rej)=>{POOL.q.push({...task,res,rej});pump();})}
 let poolCancel=false;
 function poolCancelAll(){poolCancel=true;POOL.q.splice(0).forEach(t=>t.rej('cancelled'));}
@@ -621,6 +647,7 @@ async function poolOwn(j,onProg){
 // dispatch a job either to the worker pool (fast) or to the single sandboxed engine (fallback)
 function dispatch(kind,payload,owner){
   jobOwner=owner; const t=Date.now();
+  if(owner==='sim'){curJob=curJob||{}; curJob.mode=state.settings.mode; progAt=t; rateWin=[]; progTxt=''; POOL.restarts=0; showResults();}
   if(poolOk()){
     const prog=owner==='top'?(d,tt)=>topProgress(d,tt):(d,tt,st)=>setProg(d,tt,st);
     (kind==='compare'?poolCompare(payload,prog):kind==='own'?poolOwn(payload,prog):poolSearch(payload,prog))
@@ -902,6 +929,7 @@ function setMode(mo){
   $('#modeBest').classList.toggle('on',mo==='best'); $('#modeTarget').classList.toggle('on',mo==='target'); $('#modeSingle').classList.toggle('on',mo==='single'); $('#modeOwn').classList.toggle('on',mo==='own');
   $('#goBtn').textContent=MODE_BTN[mo];
   if(mo==='best') renderBest(); if(mo==='target') targetInfo(); if(mo==='own') ownInfo();
+  showResults();
 }
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 for(const [sel,key,num] of [['#themeSel','theme',0],['#fromSel','from',1],['#runsSel','runs',1],['#regionSel','region',0]])
@@ -912,10 +940,21 @@ function showGuards(ids){$('#guardInfo').innerHTML='Gardien (mỗi 10 tầng, ch
 let busy=false, curJob=null, t0=0;
 function anyBusy(){return !!jobOwner}
 function setBusy(b){busy=b;$('#goBtn').disabled=b;$('#cancelBtn').disabled=!b;document.querySelectorAll('.modes button').forEach(x=>x.disabled=b);}
+let progTxt='', progAt=0, rateWin=[];
 function setProg(done,tot,stage){$('#progBar').style.width=Math.round(100*done/Math.max(1,tot))+'%';
-  const el=(Date.now()-t0)/1000, eta=done?el*(tot-done)/done:0;
+  const now=Date.now(), el=(now-t0)/1000, eta=done?el*(tot-done)/done:0;
+  if(done) {progAt=now; rateWin.push([now,done]); while(rateWin.length>2&&now-rateWin[0][0]>30000) rateWin.shift();}
   const stl=typeof stage==='string'?' · '+stage:stage===0?' (vòng lọc: chấm điểm từng con)':stage?' (vòng '+stage+'/3)':'';
-  $('#progMsg').textContent=`Đã chạy ${done}/${tot} chuyến${stl} · ${el.toFixed(0)} giây · còn khoảng ${eta>90?Math.round(eta/60)+' phút':Math.round(eta)+' giây'}`;}
+  const mo=curJob&&curJob.mode?'['+MODE_NAME[curJob.mode]+'] ':'';
+  progTxt=`${mo}Đã chạy ${done}/${tot} chuyến${stl} · ${el.toFixed(0)} giây · còn khoảng ${eta>90?Math.round(eta/60)+' phút':Math.round(eta)+' giây'}`;
+  setProgNote();}
+function setProgNote(){
+  const now=Date.now(); let extra='';
+  if(rateWin.length>1){const [a,da]=rateWin[0],[b,db]=rateWin[rateWin.length-1]; if(b>a) extra+=` · ${((db-da)/((b-a)/1000)).toFixed(1)} chuyến/giây`;}
+  const idle=progAt?(now-progAt)/1000:0;
+  if(busy&&idle>20) extra+=` · ⚠ ${Math.round(idle)} giây chưa có chuyến mới: máy có thể đang bận việc khác (cmd, AmiBroker…) nên chạy chậm`+(idle>STALL_MS/1000?'; luồng treo sẽ được tự khởi động lại':'');
+  if(POOL.restarts) extra+=` · đã khởi động lại ${POOL.restarts} luồng`;
+  $('#progMsg').textContent=progTxt+extra;}
 $('#cancelBtn').onclick=()=>{send({type:'cancel'});poolCancelAll();$('#progMsg').textContent='Đang dừng…';};
 
 function runCompare(single){
@@ -943,6 +982,12 @@ function runBest(){
   dispatch('search',{roster,theme:th,from:+$('#fromSel').value,runs:+$('#runsSel').value,region:$('#regionSel').value},'sim');
 }
 $('#goBtn').onclick=()=>{const mo=state.settings.mode; if(mo==='best') runBest(); else if(mo==='target') runTarget(); else if(mo==='own') runOwn(); else runCompare(true);};
+// ---- số luồng ----
+(function(){const sel=$('#threadSel'),hc=navigator.hardwareConcurrency||2;
+  sel.insertAdjacentHTML('beforeend',`<option value="0">Tự động (${Math.min(8,hc)})</option>`+Array.from({length:Math.min(16,hc)},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join(''));
+  sel.value=String(state.settings.threads||0);
+  sel.onchange=()=>{if(anyBusy()){alert('Đang chạy mô phỏng. Hãy dừng trước khi đổi số luồng.');sel.value=String(state.settings.threads||0);return;}
+    state.settings.threads=+sel.value; save(); if(POOL.code) startPool(POOL.code);};})();
 // ---- chế độ xếp đội từ Pokémon đang có ----
 (function(){const t=$('#ownTeams'),c=$('#ownCap');for(let i=1;i<=18;i++)t.insertAdjacentHTML('beforeend',`<option${i===(state.settings.ownTeams||12)?' selected':''}>${i}</option>`);for(let i=1;i<=6;i++)c.insertAdjacentHTML('beforeend',`<option${i===(state.settings.ownCap||3)?' selected':''}>${i}</option>`);
   t.onchange=()=>{state.settings.ownTeams=+t.value;save();ownInfo()};c.onchange=()=>{state.settings.ownCap=+c.value;save();ownInfo()};
@@ -998,6 +1043,17 @@ function dashboardHtml(team,filter){
   return h;
 }
 let lastRes=null, viewIdx=0, viewFilter='*';
+const MODE_NAME={best:'🔎 Tìm đội tốt nhất',target:'🎯 Tối ưu theo mục tiêu',single:'🧪 Test 1 đội',own:'🧩 Xếp đội từ Pokémon đang có'};
+const RES={}; // kết quả riêng cho từng chế độ
+function saveRes(){try{idbPut('results-v1',JSON.parse(JSON.stringify(RES)))}catch(e){}}
+function showResults(){
+  const mo=state.settings.mode||'best'; lastRes=RES[mo]||null; viewIdx=0; viewFilter='*';
+  $('#resTitle').textContent='Kết quả — '+(MODE_NAME[mo]||'');
+  const R=$('#results');
+  if(!lastRes){R.innerHTML='Chưa có kết quả cho chế độ này.'+(busy&&curJob&&curJob.mode&&curJob.mode!==mo?` <span class="small">(Đang chạy ở chế độ ${MODE_NAME[curJob.mode]}.)</span>`:'');R.classList.add('mut');return;}
+  if(lastRes.kind==='own') renderOwnRes(); else renderDash();
+}
+idbGet('results-v1').then(r=>{if(r&&typeof r==='object'){for(const k in r) if(!RES[k]) RES[k]=r[k]; showResults();}});
 function renderDash(){
   const R=$('#results'); if(!lastRes) return;
   const teams=lastRes.teams;
@@ -1022,20 +1078,23 @@ function renderDash(){
 }
 function onDone(d){
   setBusy(false); $('#progBar').style.width='100%';
-  const res=d.res; const secs=Math.round(d.ms/1000);
-  $('#progMsg').textContent=(res.cancelled?'Đã dừng. ':'Xong. ')+'Thời gian: '+(secs>90?Math.round(secs/60)+' phút':secs+' giây')+'.';
-  if(d.kind==='own'){ if(res.cancelled||!res.teams) return; lastRes={kind:'own',res,uids:curJob.poolUids}; renderOwnRes(); return; }
-  if(d.kind==='compare'){
+  const res=d.res; const secs=Math.round(d.ms/1000); const mo=(curJob&&curJob.mode)||state.settings.mode;
+  $('#progMsg').textContent=(res.cancelled?'Đã dừng. ':'Xong. ')+'['+MODE_NAME[mo]+'] Thời gian: '+(secs>90?Math.round(secs/60)+' phút':secs+' giây')+'.'+(POOL.restarts?' Đã tự khởi động lại '+POOL.restarts+' luồng bị treo.':'');
+  let nr=null;
+  if(d.kind==='own'){ if(res.cancelled||!res.teams) return; nr={kind:'own',res,uids:curJob.poolUids}; }
+  else if(d.kind==='compare'){
     const out=(res.out||[]).filter(t=>Object.values(t.byTheme).some(r=>r.length));
     if(!out.length) return;
-    lastRes={kind:'compare',teams:out.map((t,i)=>({...t,short:'Đội '+(i+1)}))};
+    nr={kind:'compare',teams:out.map((t,i)=>({...t,short:'Đội '+(i+1)}))};
   } else {
     if(res.cancelled||!res.out) return;
     const fu=curJob.fixedUids||[];
-    lastRes={kind:'search',target:!!curJob.target,fixedLabels:curJob.fixedLabels||[],theme:res.theme,combos:res.combos,pre:res.pre||null,runs:+$('#runsSel').value,
+    nr={kind:'search',target:!!curJob.target,fixedLabels:curJob.fixedLabels||[],theme:res.theme,combos:res.combos,pre:res.pre||null,runs:+$('#runsSel').value,
       teams:res.out.slice(0,curJob.target?3:10).map((r,i)=>({label:r.labels.map(l=>l.replace(/^\d+\.\s*/,'')).join(' · '),short:'#'+(i+1),ix:r.ix,uids:[...fu,...r.ix.map(x=>curJob.poolUids[x])],full:r.full,byTheme:{[res.theme]:r.recs}}))};
   }
-  viewIdx=0; viewFilter='*'; renderDash();
+  RES[mo]=nr; saveRes();
+  if(state.settings.mode===mo) showResults();
+  else $('#progMsg').textContent+=' Kết quả nằm ở chế độ '+MODE_NAME[mo]+'.';
 }
 
 // ---------- Tab 3: precomputed optimal teams ----------
