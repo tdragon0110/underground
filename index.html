@@ -238,6 +238,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
     <button data-tset="uniq">🚫 <b>Không trùng</b><br><small>12 đội · mỗi Pokémon chỉ dùng ở 1 đội</small></button>
     <button data-tset="sum">📈 <b>Tối ưu tổng</b><br><small>12 đội không trùng · tổng số tầng cao nhất</small></button>
   </div>
+  <p class="small" id="topStale" style="color:#ffcb05;background:#3b2f1f;border:1px solid #5a482c;border-radius:8px;padding:8px 10px">⚠ Số liệu ở tab này được tính bằng <b>bản game cũ</b> (trước 08/12/2026). Bản mới đổi luật Underground: quái lên rank từ tầng 100, có thêm trận đánh từ tầng 250, nên số tầng thật thấp hơn (đội mạnh giảm khoảng 40–75 tầng) và thứ hạng có thể khác. Mở một thẻ rồi bấm <b>Kiểm tra lại</b> để xem số liệu theo bộ máy mới.</p>
   <p class="small mut" id="topIntro"></p>
   <div id="topBox"></div>
   <div class="prog" style="margin-top:6px"><i id="topProg"></i></div>
@@ -261,11 +262,12 @@ const STAT_LBL={hp:'HP',atk:'Atk',def:'Def',spa:'SpA',spd:'SpD',spe:'Spe'};
 const TYPE_COL={normal:'#A8A77A',fire:'#EE8130',water:'#6390F0',grass:'#7AC74C',electric:'#F7D02C',ice:'#96D9D6',fighting:'#C22E28',poison:'#A33EA1',ground:'#E2BF65',flying:'#A98FF3',psychic:'#F95587',bug:'#A6B91A',rock:'#B6A136',ghost:'#735797',dragon:'#6F35FC',dark:'#705746',steel:'#B7B7CE',fairy:'#D685AD'};
 const THEME_VI={flooded:'Flooded (Water/Grass/Electric)',volcanic:'Volcanic (Fire/Rock/Ground)',crystal:'Crystal (Ice/Psychic/Steel)',dark:'Dark (Ghost/Dark/Poison)',ancient:'Ancient (Dragon/Fighting)',galleries:'Galleries (Normal/Bug/Flying)'};
 const BIOME={flooded:'Flooded',volcanic:'Volcanic',crystal:'Crystal',dark:'Dark',ancient:'Ancient',galleries:'Galleries'};
-const REGION_VI={kanto:'Kanto',johto:'Johto',hoenn:'Hoenn',sinnoh:'Sinnoh',unova:'Unova'};
+const REGION_VI={kanto:'Kanto',johto:'Johto',hoenn:'Hoenn',sinnoh:'Sinnoh',unova:'Unova',kalos:'Kalos'};
 const LS_KEY='ugsim.v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const titleKey=k=>String(k||'').split('-').map(w=>w? w[0].toUpperCase()+w.slice(1):w).join(' ');
+const titleKey0=k=>String(k||'').split('-').map(w=>w? w[0].toUpperCase()+w.slice(1):w).join(' ');
+const titleKey=k=>{k=String(k||'');let m=k.match(/^(.+)-mega(?:-([xy]))?$/);if(m)return 'Mega '+titleKey0(m[1])+(m[2]?' '+m[2].toUpperCase():'');m=k.match(/^(.+)-primal$/);if(m)return 'Primal '+titleKey0(m[1]);return titleKey0(k)};
 
 // ---------- tabs ----------
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{
@@ -493,7 +495,7 @@ function patchCode(code){
   code=code.replace(/function ([\w$]+)\(\)\{(const [\w$]+=[\w$]+\.S\.adv;for\(const [\w$]+ of [\w$]+\.CHAPTERS\)for\(const [\w$]+ of [\w$]+\.steps\|\|\[\]\)for\(const\[[\w$]+,[\w$]+\]of Object\.entries\([\w$]+\.loot\|\|\{\}\)\)[\w$]+\?\.eggs&&)/,'function $1(){if(globalThis.__FAST)return;$2');
   return code.replace(/(a\.App=\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}),[A-Za-z_$][\w$]*\(\)\}\(\)\}\)\(\);\s*$/,'$1}()})();');
 }
-function moduleNames(code){const m=code.match(/__seal:function\(\)\{if\(!qt\)\{var s=\{\};(\[[^\]]*\])/); try{return m?JSON.parse(m[1]):[]}catch(e){return []}}
+function moduleNames(code){const m=code.match(/__seal:function\(\)\{if\(![\w$]+\)\{var [\w$]+=\{\};(\[[^\]]*\])/); try{return m?JSON.parse(m[1]):[]}catch(e){return []}}
 const POOL={ws:[],url:null,ready:0,failed:false,q:[],seq:0,pend:{}};
 function stopPool(){POOL.ws.forEach(x=>{try{x.w.terminate()}catch(e){}});POOL.ws=[];POOL.ready=0;POOL.failed=false;POOL.q.forEach(t=>t.rej('cancelled'));POOL.q=[];for(const k in POOL.pend){POOL.pend[k].rej('cancelled');}POOL.pend={};if(POOL.url){URL.revokeObjectURL(POOL.url);POOL.url=null;}updPoolBadge();}
 function poolSize(){const hc=navigator.hardwareConcurrency||2;const want=+(state&&state.settings&&state.settings.threads)||0;return Math.max(1,Math.min(want||Math.min(8,hc),Math.max(1,hc)))}
