@@ -174,7 +174,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
     <button data-mode="best">🔎 <b>Tìm đội tốt nhất</b><br><small>Thử mọi tổ hợp 3 con trong các Pokémon được tick ở tab 1</small></button>
     <button data-mode="target">🎯 <b>Tối ưu theo mục tiêu</b><br><small>Chọn trước 0–2 con, tìm top 3 tổ hợp bù vào tốt nhất</small></button>
     <button data-mode="single">🧪 <b>Test 1 đội</b><br><small>Chạy một đội và xem kết quả chi tiết</small></button>
-    <button data-mode="own">🧩 <b>Xếp 10 đội từ Pokémon đang có</b><br><small>Chia các con được tick thành nhiều đội, tổng số tầng cao nhất</small></button>
+    <button data-mode="own">🧩 <b>Xếp 10 đội từ Pokémon đang có</b><br><small>Mỗi con đi 1 đội · nhiều Géode suprême nhất (từ tầng 150) · có thử các đội khắc cả biome</small></button>
   </div>
   <div class="mode-box" id="modeBest">
     <div class="row"><span id="bestInfo"></span><span class="grow"></span>
@@ -344,6 +344,28 @@ function info(sp){
   const seen=new Set(); const uniq=learn.filter(x=>!seen.has(x.k)&&seen.add(x.k));
   return {stats:{...st,hp:G.maxHp(m)},move:{k:mv.key,type:mv.type,cat:mv.cat,pow:mv.power},learn:uniq};
 }
+function covData(specs,from){
+  const UG=PC.CONFIG.UNDERGROUND, chart=PC.TYPE_CHART||{};
+  const done=ST.REGIONS.filter(v=>v.dex&&!v.follows&&G.regionDone(v.key));
+  const xt=Math.max(151,...done.map(v=>v.dex[1]));
+  const descOf=(id,m)=>{const st=G.statsOf(m),mv=G.mainMove(m),dx=G.DEX[id]||{};return {types:dx.types||[],hp:G.maxHp(m),atk:st.atk,def:st.def,spa:st.spa,spd:st.spd,mt:mv.type,cat:mv.cat,pow:mv.power||80};};
+  const foeOf=id=>descOf(id,G.makeMon(id,100,{}));
+  const foes={};
+  for(const th of UG.THEMES){const T=th.types;
+    const wild=Object.values(G.DEX).filter(q=>q.id>=1&&q.id<=xt&&!q.legendary&&!q.mythical&&!q.baby&&!q.unique&&q.types.some(k=>T.includes(k))&&!(PC.EVOLUTIONS[q.id]||[]).some(e=>e.to<=xt&&G.DEX[e.to])).map(q=>q.id);
+    foes[th.key]={wild:wild.map(foeOf),guard:U.guardsOf(th.key).map(foeOf)};}
+  const mons=specs.map(sp=>descOf(sp.id,buildMon(sp,false)));
+  let curve=null;
+  try{const L=UG.LOOT,rows=L.ITEMS||[],g4=rows.find(r=>r.id==='geode4');
+    if(g4){const B=L.BANDS,band=f=>{let b=0;for(let k=0;k<B.length;k++)if(f>=B[k])b=k;return b};
+      const tot=(b,g)=>rows.reduce((a,r)=>a+((r.w[b]>0&&(!g||r.guard))?r.w[b]:0),0);
+      const vs=(UG.LOOT_MULT||1)*((UG.START_BONUS||{})[from]||1);
+      const Rw=(L.WALL_ROLLS||2)*vs,Rg=(L.GUARD_ROLLS||2)*vs,GE=UG.GUARD_EVERY||10,MAX=UG.FLOORS||1000;
+      curve=new Array(MAX+1).fill(0);
+      for(let f=1;f<=MAX;f++){const b=band(f);let v=0;if(f>=from&&g4.w[b]>0){v=Rw*g4.w[b]/tot(b,false);if(f%GE===0)v+=Rg*g4.w[b]/tot(b,true);}curve[f]=curve[f-1]+v*1000;}}
+  }catch(e){curve=null}
+  return {foes,mons,chart,curve};
+}
 function summarize(fl,lost){
   const a=[...fl].sort((x,y)=>x-y),n=a.length,q=p=>a[Math.min(n-1,Math.floor(p*(n-1)+0.5))];
   const mean=a.reduce((x,y)=>x+y,0)/n, sd=Math.sqrt(a.reduce((x,y)=>x+(y-mean)**2,0)/Math.max(1,n-1));
@@ -406,6 +428,9 @@ window.addEventListener('message',async ev=>{
       post({type:'loaded',meta:{species,themes:UG.THEMES,starts:[1,...UG.START_FLOORS],regions:regionsList().map(r=>r.key),tastes:PC.CONFIG.TASTES,rankStat:UG.RANK_STAT,team:UG.TEAM,floors:UG.FLOORS}});
     } else if(d.type==='info'){
       post({type:'info',id:d.id,res:info(d.spec)});
+    } else if(d.type==='cov'){
+      let res=null; try{setRegions(d.region); res=covData(d.specs,d.from||1);}catch(e){res=null}
+      post({type:'cov',id:d.id,res});
     } else if(d.type==='guards'){
       setRegions(d.region);
       post({type:'guards',res:U.guardsOf(d.theme)});
@@ -484,6 +509,7 @@ function WORKER_API(){
   self.onmessage=async e=>{const d=e.data||{}; if(d.type!=='run') return;
     try{ setRegions(d.region); const recs=[];
       for(let i=0;i<d.n;i++){ G.S.mons.length=0; G.S.team=[];
+        if(d.seed!=null){let sd=(d.seed+i)>>>0;Math.random=()=>{sd=(sd+0x6D2B79F5)>>>0;let t=sd;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};}
         const mons=d.team.map(buildMon); const r=await U.simulate(mons,U.themeOf(d.theme),d.from,null);
         let L=null; try{L=U.lootSum({res:{loot:r.loot}},r.floors,r.loot)}catch(x){}
         L=L||{money:0,shards:0,geodes:[0,0,0,0,0]};
@@ -498,6 +524,10 @@ function patchCode(code){
   else{const m=code.match(/a=new Proxy\(Object\.create\(null\),\{[\s\S]*?deleteProperty:[\s\S]*?\}\}\);/); if(!m) return null;
     const e=m.index+m[0].length; code=code.slice(0,e)+'window.__PC=a;'+code.slice(e);}
   code=code.replace(/function ([\w$]+)\(\)\{(const [\w$]+=[\w$]+\.S\.adv;for\(const [\w$]+ of [\w$]+\.CHAPTERS\)for\(const [\w$]+ of [\w$]+\.steps\|\|\[\]\)for\(const\[[\w$]+,[\w$]+\]of Object\.entries\([\w$]+\.loot\|\|\{\}\)\)[\w$]+\?\.eggs&&)/,'function $1(){if(globalThis.__FAST)return;$2');
+  // nhớ chỉ số đã tính của từng con (cùng loài, cấp, rank, taste → cùng kết quả): nhanh hơn ~20–50%, kết quả giống hệt
+  POOL.memo=false;
+  code=code.replace(/function ([\w$]+)\(([\w$]+)\)\{const ([\w$]+)=([\w$]+)\[\2\.id\]\.stats,([\w$]+)=([\w$]+)\(\2\),([\w$]+)=([\w$]+)\(\2\),/,(m0,fn,h,ye,r,De,Ps,Oa,Zn)=>{POOL.memo=true;
+    return 'function '+fn+'('+h+'){const __L='+Ps+'('+h+'),__R='+Zn+'('+h+');if('+h+'.__sv&&'+h+'.__si==='+h+'.id&&'+h+'.__sl===__L&&'+h+'.__sr===__R&&'+h+'.__st==='+h+'.taste)return '+h+'.__sv;const __v='+fn+'__0('+h+');'+h+'.__si='+h+'.id;'+h+'.__sl=__L;'+h+'.__sr=__R;'+h+'.__st='+h+'.taste;'+h+'.__sv=__v;return __v}function '+fn+'__0('+h+'){const '+ye+'='+r+'['+h+'.id].stats,'+De+'='+Ps+'('+h+'),'+Oa+'='+Zn+'('+h+'),';});
   return code.replace(/(a\.App=\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}),[A-Za-z_$][\w$]*\(\)\}\(\)\}\)\(\);\s*$/,'$1}()})();');
 }
 function moduleNames(code){const m=code.match(/__seal:function\(\)\{if\(![\w$]+\)\{var [\w$]+=\{\};(\[[^\]]*\])/); try{return m?JSON.parse(m[1]):[]}catch(e){return []}}
@@ -525,7 +555,7 @@ function restartSlot(slot,why){
   spawnSlot(slot); updPoolBadge();
 }
 function startPool(code){
-  stopPool(); POOL.code=code; POOL.restarts=0;
+  stopPool(); POOL.code=code; POOL.restarts=0; POOL.build=codeHash(code);
   let src; try{const pc=patchCode(code); if(!pc) throw 0;
     src='('+WORKER_SHIM.toString()+')(self);\nself.__MODS='+JSON.stringify(moduleNames(code))+';\ntry{\n'+pc+'\n}catch(e){self.__LOADERR=String(e&&e.message||e)}\n('+WORKER_API.toString()+')();';
     POOL.url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));}catch(e){POOL.failed=true;updPoolBadge();return;}
@@ -546,13 +576,15 @@ document.addEventListener('visibilitychange',()=>{const now=Date.now();POOL.ws.f
 function poolOk(){return POOL.ready>0}
 function updPoolBadge(){const b=$('#poolBadge'); if(!b) return; const alive=POOL.ws.filter(x=>x.ready&&!x.dead).length;
   if(alive){b.style.display='';b.textContent='⚡ '+alive+' luồng song song';} else b.style.display='none';}
-function pump(){for(const slot of POOL.ws){if(!slot.ready||slot.dead||slot.busy||!POOL.q.length)continue;const t=POOL.q.shift();const id=++POOL.seq;slot.busy=id;slot.t0=Date.now();POOL.pend[id]=t;slot.w.postMessage({type:'run',id,team:t.team,theme:t.theme,from:t.from,n:t.n,region:t.region});}}
+function pump(){for(const slot of POOL.ws){if(!slot.ready||slot.dead||slot.busy||!POOL.q.length)continue;const t=POOL.q.shift();const id=++POOL.seq;slot.busy=id;slot.t0=Date.now();POOL.pend[id]=t;slot.w.postMessage({type:'run',id,team:t.team,theme:t.theme,from:t.from,n:t.n,region:t.region,seed:t.seed});}}
 function enqueue(task){return new Promise((res,rej)=>{POOL.q.push({...task,res,rej});pump();})}
 let poolCancel=false;
 function poolCancelAll(){poolCancel=true;POOL.q.splice(0).forEach(t=>t.rej('cancelled'));}
 const CH=2;
-async function runChunks(team,theme,from,n,region,onRecs){
-  const ps=[]; for(let left=n;left>0;left-=CH){const k=Math.min(CH,left); ps.push(enqueue({team,theme,from,n:k,region}).then(r=>{onRecs(r);return r}));}
+// gốc chuỗi ngẫu nhiên cho mỗi biome + tầng bắt đầu (giống nhau cho mọi đội → so sánh công bằng, ít nhiễu)
+const SEED=(th,from)=>{let h=2166136261;for(const ch of th+'|'+from){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return ((h>>>0)%1000)*1000000;};
+async function runChunks(team,theme,from,n,region,onRecs,seed0){
+  const ps=[]; let off=0; for(let left=n;left>0;left-=CH){const k=Math.min(CH,left); const seed=seed0==null?null:seed0+off; off+=k; ps.push(enqueue({team,theme,from,n:k,region,seed}).then(r=>{onRecs(r);return r}));}
   const parts=await Promise.all(ps); return parts.flat();
 }
 async function poolCompare(j,onProg){
@@ -595,21 +627,40 @@ async function poolSearch(j,onProg){
   const ordered=[...cand.sort((a,b)=>mean(b)-mean(a)),...rest.sort((a,b)=>mean(b)-mean(a))].slice(0,j.top||10);
   return {out:ordered.map(c=>({ix:c.ix,labels:[...FL,...c.ix.map(x=>j.roster[x].label)],recs:c.recs,full:fin.has(c)})),combos:combos.length,theme:j.theme,pre};
 }
-// ---- tối ưu 10 đội từ Pokémon đang có: tổng số tầng cao nhất ----
+// ---- tối ưu 10 đội từ Pokémon đang có: tổng Géode suprême kỳ vọng cao nhất (dưới tầng 150: tổng số tầng); ứng viên gồm đội khắc cả biome ----
 // Luật: Kyurem đen không chung đội với Zekrom, Kyurem trắng không chung đội với Reshiram (TEAM_APART của game), và Kyurem đen không chung đội với Kyurem trắng (cùng loài Kyurem) — shiny hay thường đều vậy.
 const APART=[[644,64601],[643,64602],[64601,64602]];
 const apartOk=ids=>!APART.some(([a,b])=>ids.includes(a)&&ids.includes(b));
-function packTeams(L,T,CAP,N,M,iters){
+// Dữ liệu đối đầu từng biome (Pokémon hoang dã + Gardien) và đường Géode suprême kỳ vọng, lấy từ bộ máy game.
+const covCb={}; let covSeq=0;
+function getCov(specs,from,region){return new Promise(res=>{if(!engine||!engineReady){res(null);return}const id=++covSeq;covCb[id]=res;send({type:'cov',id,specs,from,region});setTimeout(()=>{if(covCb[id]){delete covCb[id];res(null)}},30000)})}
+// Chấm "khắc cả biome": mỗi con vs mỗi Pokémon của biome = (tốc độ hạ đối thủ)/(tốc độ bị hạ); đội lấy con khắc tốt nhất cho từng đối thủ.
+function covTop(CV,N,TH,numOk,K){
+  const chart=CV.chart||{}, eff=(mt,ts)=>ts.reduce((a,t)=>a*((chart[mt]&&chart[mt][t]!=null)?chart[mt][t]:1),1);
+  const dmg=(x,y)=>{const ph=x.cat==='phys',A=ph?x.atk:x.spa,D=ph?y.def:y.spd;return (x.pow||80)*(x.types.includes(x.mt)?1.5:1)*eff(x.mt,y.types)*A/Math.max(1,D)};
+  const out={};
+  for(const th of TH){const F=CV.foes[th]; if(!F){out[th]=[];continue}
+    const list=[...F.wild.map(f=>[f,0.5/Math.max(1,F.wild.length)]),...F.guard.map(f=>[f,0.5/Math.max(1,F.guard.length)])];
+    const nf=list.length,L=new Float32Array(N*nf),w=new Float32Array(nf); list.forEach(([f,ww],k)=>w[k]=ww);
+    for(let i=0;i<N;i++){const m=CV.mons[i];for(let k=0;k<nf;k++){const f=list[k][0],d1=dmg(m,f)/f.hp,d2=dmg(f,m)/m.hp;L[i*nf+k]=Math.log(d1<=0?0.05:d2<=0?8:Math.min(8,Math.max(0.05,d1/d2)));}}
+    const res=[],tmp=new Float32Array(nf);
+    for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){for(let k=0;k<nf;k++)tmp[k]=Math.max(L[i*nf+k],L[j*nf+k]);
+      for(let l=j+1;l<N;l++){const ix=[i,j,l];if(!numOk(ix))continue;let sc=0;for(let k=0;k<nf;k++){const v=L[l*nf+k];sc+=w[k]*(v>tmp[k]?v:tmp[k]);}res.push([sc,ix]);}}
+    res.sort((a,b)=>b[0]-a[0]); out[th]=res.slice(0,K).map(x=>x[1]);}
+  return out;
+}
+function packTeams(L,T,CAP,N,M,iters){let bestOf=null,bv=-1e18;for(let rs=0;rs<4;rs++){let sd=(12345+rs*7919)>>>0;const rnd=()=>{sd=(sd+0x6D2B79F5)>>>0;let t=sd;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};const s=packTeams1(L,T,CAP,N,M,iters,rnd);const v=s.reduce((a,c)=>a+M(c),0)+s.length*1e5;if(v>bv){bv=v;bestOf=s}}return bestOf}
+function packTeams1(L,T,CAP,N,M,iters,rnd){rnd=rnd||Math.random;
   L=L.map(c=>({c,m:M(c)})).sort((a,b)=>b.m-a.m).slice(0,900);
-  const fill=(sel,used,cnt,skip)=>{for(const x of L){if(sel.length>=T)break;if(skip&&Math.random()<skip)continue;if((cnt[x.c.th]||0)>=CAP)continue;if(x.c.ix.some(i=>used[i]))continue;sel.push(x);x.c.ix.forEach(i=>used[i]=1);cnt[x.c.th]=(cnt[x.c.th]||0)+1;}return sel};
+  const fill=(sel,used,cnt,skip)=>{for(const x of L){if(sel.length>=T)break;if(skip&&rnd()<skip)continue;if((cnt[x.c.th]||0)>=CAP)continue;if(x.c.ix.some(i=>used[i]))continue;sel.push(x);x.c.ix.forEach(i=>used[i]=1);cnt[x.c.th]=(cnt[x.c.th]||0)+1;}return sel};
   const build=keep=>{const used=new Uint8Array(N),cnt={};keep.forEach(x=>{x.c.ix.forEach(i=>used[i]=1);cnt[x.c.th]=(cnt[x.c.th]||0)+1});return [keep.slice(),used,cnt]};
   const score=sel=>sel.reduce((a,x)=>a+x.m,0)+sel.length*1e5;
   let best=fill(...build([]),0),bv=score(best),cur=best,cv=bv; const IT=iters||5000;
   for(let it=0;it<IT&&cur.length;it++){
-    const r=1+Math.floor(Math.random()*Math.min(3,cur.length)); const keep=cur.slice();
-    for(let k=0;k<r;k++) keep.splice(Math.floor(Math.random()*keep.length),1);
+    const r=1+Math.floor(rnd()*Math.min(3,cur.length)); const keep=cur.slice();
+    for(let k=0;k<r;k++) keep.splice(Math.floor(rnd()*keep.length),1);
     const cand=fill(...build(keep),it%2?0.3:0); const v=score(cand); const temp=Math.max(0.2,25*(1-it/IT));
-    if(v>=cv||Math.random()<Math.exp((v-cv)/temp)){cur=cand;cv=v}
+    if(v>=cv||rnd()<Math.exp((v-cv)/temp)){cur=cand;cv=v}
     if(v>bv){best=cand;bv=v}
   }
   return best.map(x=>x.c);
@@ -619,42 +670,81 @@ async function poolOwn(j,onProg){
   const R=j.roster,N=R.length,TH=j.themes,FINAL=Math.max(30,j.runs),T=Math.min(j.teams,Math.floor(N/3)),CAP=j.cap;
   const C={};TH.forEach(t=>C[t]=new Map());
   const key=ix=>ix.slice().sort((a,b)=>a-b).join(',');
-  const M=c=>c.recs.reduce((a,r)=>a+r.f,0)/Math.max(1,c.recs.length);
+  let M=c=>c.recs.reduce((a,r)=>a+r.f,0)/Math.max(1,c.recs.length), DT=15, curve=null, covSeeds=null, covAdd=0;
   let phase='',done=0,tot=1; const tick=k=>{done+=k;onProg(done,tot,phase)};
-  async function ens(th,ix,n){const k=key(ix);let c=C[th].get(k);if(!c){c={ix:ix.slice().sort((a,b)=>a-b),th,recs:[]};C[th].set(k,c)}
-    const need=n-c.recs.length;if(need>0) await runChunks(c.ix.map(i=>R[i].spec),th,j.from,need,j.region,r=>{c.recs.push(...r);tick(r.length)});return c}
-  async function batch(name,jobs){phase=name;done=0;tot=jobs.reduce((a,[th,ix,n])=>{const c=C[th].get(key(ix));return a+Math.max(0,n-(c?c.recs.length:0))},0)||1;onProg(0,tot,phase);await Promise.all(jobs.map(([th,ix,n])=>ens(th,ix,n)));}
+  const CPFX=(POOL.build||'x')+'|'+j.region+'|'+j.from+'|'; const CACHE=await cacheLoad(CPFX); const dirty=new Set();
+  const tkey=(th,ix)=>th+'|'+ix.map(i=>specKey(R[i].spec)).sort().join(',');
+  async function ens(th,ix,n){const k=key(ix);let c=C[th].get(k);
+    if(!c){const sx=ix.slice().sort((a,b)=>specKey(R[a].spec)<specKey(R[b].spec)?-1:1);c={ix:ix.slice().sort((a,b)=>a-b),sx,th,recs:[],tk:tkey(th,ix)};const old=CACHE.get(c.tk);if(old)c.recs=old.map(unpackRec);C[th].set(k,c)}
+    c.p=(c.p||Promise.resolve()).then(async()=>{const need=n-c.recs.length;if(need>0){const got=[];await runChunks(c.sx.map(i=>R[i].spec),th,j.from,need,j.region,r=>{got.push(...r);tick(r.length)},SEED(th,j.from)+c.recs.length);c.recs.push(...got);dirty.add(c);}});
+    await c.p;return c}
+  const flush=async()=>{const e=[...dirty].map(c=>[c.tk,c.recs.map(packRec)]);dirty.clear();await cachePut(CPFX,e)};
+  async function batch(name,jobs){phase=name;done=0;tot=jobs.reduce((a,[th,ix,n])=>{const c=C[th].get(key(ix));const have=c?c.recs.length:((CACHE.get(tkey(th,ix))||[]).length);return a+Math.max(0,n-have)},0)||1;onProg(0,tot,phase);await Promise.all(jobs.map(([th,ix,n])=>ens(th,ix,n)));await flush();}
   const numOk=ix=>new Set(ix.map(i=>R[i].num)).size===ix.length&&apartOk(ix.map(i=>R[i].spec.id));
   const all=()=>TH.flatMap(th=>[...C[th].values()]);
   const sig=sel=>sel.map(c=>c.th+':'+c.ix.join(',')).sort().join('|');
   try{
+    phase='Bước 1/5: lấy dữ liệu biome';onProg(0,1,phase);
+    const CV=await getCov(R.map(r=>r.spec),j.from,j.region);
+    if(CV&&CV.curve&&CV.curve[CV.curve.length-1]>0){curve=CV.curve;const cl=curve.length-1;M=c=>c.recs.reduce((a,r)=>a+curve[Math.max(0,Math.min(cl,r.f|0))],0)/Math.max(1,c.recs.length);DT=35;}
     phase='Bước 1/5: chấm điểm từng con';done=0;tot=N*TH.length*4;onProg(0,tot,phase);
     const solo={};TH.forEach(t=>solo[t]=new Array(N).fill(0));
-    await Promise.all(TH.flatMap(th=>R.map((r,i)=>runChunks([r.spec,r.spec,r.spec],th,j.from,4,j.region,x=>{solo[th][i]+=x.reduce((a,y)=>a+y.f,0)/4;tick(x.length)}))));
+    const soloNew=[];
+    await Promise.all(TH.flatMap(th=>R.map(async(r,i)=>{const sk='S|'+th+'|'+specKey(r.spec),old=CACHE.get(sk);
+      if(old&&old.length>=4){solo[th][i]=old.slice(0,4).reduce((a,y)=>a+y[0],0)/4;tick(4);return}
+      const got=[];await runChunks([r.spec,r.spec,r.spec],th,j.from,4,j.region,x=>{got.push(...x);tick(x.length)},SEED(th,j.from)+500000);
+      solo[th][i]=got.reduce((a,y)=>a+y.f,0)/4;soloNew.push([sk,got.map(packRec)]);})));
+    await cachePut(CPFX,soloNew);
     const statRank=R.map((_,i)=>i).sort((a,b)=>R[b].pow-R[a].pow);
     const jobs=[];
     for(const th of TH){const bySolo=R.map((_,i)=>i).sort((a,b)=>solo[th][b]-solo[th][a]);
       const cand=N<=14?bySolo:[...new Set([...bySolo.slice(0,9),...statRank.slice(0,9)])];
       for(const ix of kcombos(cand,3,numOk)) jobs.push([th,ix,3]);}
+    if(CV&&CV.mons&&CV.mons.length===N){try{covSeeds=covTop(CV,N,TH,numOk,Math.max(20,2*T));const seen=new Set(jobs.map(([th,ix])=>th+'|'+key(ix)));
+      for(const th of TH)for(const ix of covSeeds[th]){const k=th+'|'+key(ix);if(!seen.has(k)){seen.add(k);jobs.push([th,ix,3]);covAdd++;}}}catch(e){covSeeds=null}}
     await batch('Bước 2/5: thử các tổ hợp mạnh ở mỗi biome',jobs);
     const ref=[];for(const th of TH)[...C[th].values()].sort((a,b)=>M(b)-M(a)).slice(0,Math.min(30,Math.max(10,3*T))).forEach(c=>ref.push([th,c.ix,15]));
-    await batch('Bước 3/5: chạy kỹ các đội tốt',ref);
+    if(covSeeds)for(const th of TH)covSeeds[th].slice(0,15).forEach(ix=>ref.push([th,ix,15]));
+    await batch('Bước 3/5: chạy kỹ các đội tốt',ref.map(([th,ix])=>[th,ix,6]));
+    {const keep=[];for(const th of TH){const mine=ref.filter(x=>x[0]===th).map(([t2,ix])=>C[th].get(key(ix))).filter(Boolean).sort((a,b)=>M(b)-M(a));mine.slice(0,Math.max(6,Math.ceil(mine.length/2))).forEach(c=>keep.push([th,c.ix,15]));}
+     await batch('Bước 3/5: chạy kỹ các đội tốt',keep);}
     const race=async label=>{let sel=[];for(let it=0;it<10;it++){sel=packTeams(all().filter(c=>c.recs.length>=15),T,CAP,N,M);const need=sel.filter(c=>c.recs.length<FINAL);if(!need.length)break;await batch(label,need.map(c=>[c.th,c.ix,FINAL]));}return sel};
     let sel=await race('Bước 4/5: xếp đội và xác nhận');
+    // Nếu còn thiếu đội: tạo thêm ứng viên chỉ từ các con chưa dùng (theo chạy thử và theo khả năng khắc biome), rồi xếp lại
+    const fillUp=async()=>{for(let tries=0;tries<3&&sel.length<T;tries++){
+      const used=new Set(sel.flatMap(c=>c.ix)),U=[...Array(N).keys()].filter(i=>!used.has(i)); if(U.length<3) break;
+      const okU=ix=>numOk(ix)&&ix.every(i=>!used.has(i)); const fj=[],seen=new Set();
+      const push=(th,ix,n)=>{const k=th+'|'+key(ix);if(!seen.has(k)){seen.add(k);fj.push([th,ix,n])}};
+      for(const th of TH){const bs=U.slice().sort((a,b)=>solo[th][b]-solo[th][a]).slice(0,9);for(const ix of kcombos(bs,3,numOk))push(th,ix,3);}
+      if(CV&&CV.mons&&CV.mons.length===N){try{const ct=covTop(CV,N,TH,okU,10);for(const th of TH)ct[th].forEach(ix=>push(th,ix,3));}catch(e){}}
+      await batch('Bước 4/5: thêm đội từ các con còn lại',fj);
+      const fr=[];for(const th of TH)[...C[th].values()].filter(c=>c.ix.every(i=>!used.has(i))).sort((a,b)=>M(b)-M(a)).slice(0,10).forEach(c=>fr.push([th,c.ix,15]));
+      await batch('Bước 4/5: chạy kỹ đội từ các con còn lại',fr);
+      const before=sel.length; sel=await race('Bước 4/5: xếp lại và xác nhận'); if(sel.length<=before) break;}};
+    await fillUp();
     for(let rnd=1;rnd<=4;rnd++){
       const nb=[],parent=new Map();
       for(const c of sel)for(let p=0;p<3;p++){const rest=c.ix.filter((_,q)=>q!==p);
         for(let i=0;i<N;i++){if(c.ix.includes(i))continue;const ix=[...rest,i];if(!numOk(ix))continue;const k=key(ix);if(!C[c.th].has(k))nb.push([c.th,ix,3]);const pk=c.th+'|'+k;if(!parent.has(pk)||parent.get(pk)<M(c))parent.set(pk,M(c));}}
       await batch('Bước 5/5: thử đổi từng thành viên (vòng '+rnd+')',nb);
-      const prom=[];for(const [pk,pm] of parent){const [th,k]=pk.split('|');const c=C[th].get(k);if(c&&c.recs.length<15&&M(c)>=pm-15)prom.push([M(c)-pm,th,c.ix]);}
+      const prom=[];for(const [pk,pm] of parent){const [th,k]=pk.split('|');const c=C[th].get(k);if(c&&c.recs.length<15&&M(c)>=pm-DT)prom.push([M(c)-pm,th,c.ix]);}
       prom.sort((a,b)=>b[0]-a[0]);
-      await batch('Bước 5/5: chạy kỹ đội mới (vòng '+rnd+')',prom.slice(0,120).map(([_,th,ix])=>[th,ix,15]));
+      await batch('Bước 5/5: chạy kỹ đội mới (vòng '+rnd+')',prom.slice(0,80).map(([_,th,ix])=>[th,ix,15]));
       const before=sig(sel); sel=await race('Bước 5/5: xếp lại và xác nhận (vòng '+rnd+')');
+      await fillUp();
       if(sig(sel)===before) break;
     }
-    return {teams:sel.map(c=>({th:c.th,ix:c.ix,recs:c.recs})),T,N,tried:all().length,runs:FINAL,req:j.teams};
+    return {teams:sel.map(c=>({th:c.th,ix:c.ix,recs:c.recs,exp:curve?M(c)/1000:null})),T,N,tried:all().length,runs:FINAL,req:j.teams,obj:curve?'geo':'floor',covAdd};
   }catch(e){if(e==='cancelled'||poolCancel) return {cancelled:true}; throw e;}
 }
+// ---- lưu kết quả mô phỏng giữa các lần chạy (chỉ trên máy bạn) ----
+function codeHash(c){let h=2166136261;for(let i=0;i<c.length;i+=7){h^=c.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)+'.'+c.length.toString(36)}
+function cdb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('ugcache',1);r.onupgradeneeded=()=>r.result.createObjectStore('recs');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function cacheLoad(prefix){const out=new Map();try{const db=await cdb();await new Promise((res,rej)=>{const t=db.transaction('recs','readonly');const rq=t.objectStore('recs').openCursor(IDBKeyRange.bound(prefix,prefix+'￿'));rq.onsuccess=()=>{const c=rq.result;if(c){out.set(c.key.slice(prefix.length),c.value);c.continue()}else res()};rq.onerror=()=>rej(rq.error)})}catch(e){}return out}
+async function cachePut(prefix,entries){if(!entries.length)return;try{const db=await cdb();await new Promise((res,rej)=>{const t=db.transaction('recs','readwrite');const st=t.objectStore('recs');for(const [k,v] of entries)st.put(v,prefix+k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){}}
+const packRec=r=>[r.f,r.lost==='guard'?1:r.lost==='wild'?2:0,r.g,r.m,r.s,...(r.geo||[0,0,0,0,0])];
+const unpackRec=a=>({f:a[0],lost:a[1]===1?'guard':a[1]===2?'wild':null,g:a[2],m:a[3],s:a[4],geo:[a[5]||0,a[6]||0,a[7]||0,a[8]||0,a[9]||0]});
+const specKey=sp=>[sp.id,sp.level|0,sp.rank|0,sp.shiny?1:0,sp.like||'',sp.hate||'',(sp.ban||[]).slice().sort().join('+')].join(':');
 // dispatch a job either to the worker pool (fast) or to the single sandboxed engine (fallback)
 function dispatch(kind,payload,owner){
   jobOwner=owner; const t=Date.now();
@@ -850,6 +940,7 @@ window.addEventListener('message',ev=>{
     if(pendingCode){idbPut('code',pendingCode); $('#loadMsg').innerHTML='✅ Đã nạp <b>'+esc(pendingCode.name)+'</b>. Lần sau mở trang sẽ tự nạp lại.';}
   }
   else if(d.type==='info'){const cb=infoCb[d.id]; delete infoCb[d.id]; cb&&cb(d.res);}
+  else if(d.type==='cov'){const cb=covCb[d.id]; delete covCb[d.id]; cb&&cb(d.res);}
   else if(d.type==='guards'){showGuards(d.res);}
   else if(d.type==='progress'){ if(jobOwner==='top') topProgress(d.done,d.tot); else setProg(d.done,d.tot,d.stage);}
   else if(d.type==='done'){ const o=jobOwner; jobOwner=null; if(o==='top') topDone(d); else onDone(d);}
@@ -1072,7 +1163,7 @@ $('#goBtn').onclick=()=>{const mo=state.settings.mode; if(mo==='best') runBest()
   $('#goTab1b').onclick=()=>document.querySelector('nav.tabs button[data-tab="1"]').click();})();
 function ownInfo(){const el=$('#ownInfo');if(!el)return;const n=ticked().length,want=+$('#ownTeams').value,cap=+$('#ownCap').value,T=Math.min(want,Math.floor(n/3),6*cap);
   el.innerHTML=n<3?`<span class="err">Cần tick ít nhất 3 Pokémon ở tab 1 (đang tick ${n}).</span>`:
-   `Đang tick <b>${n}</b> Pokémon → xếp được <b>${T}</b> đội`+(T<want?` <span class="err">(muốn ${want} đội cần ít nhất ${want*3} con và tối đa mỗi biome × 6 ≥ ${want})</span>`:'')+`. Thời gian khoảng vài phút tuỳ số con và số luồng.`}
+   `Đang tick <b>${n}</b> Pokémon → xếp được <b>${T}</b> đội`+(T<want?` <span class="err">(muốn ${want} đội cần ít nhất ${want*3} con và tối đa mỗi biome × 6 ≥ ${want})</span>`:'')+`. Cách xếp: chọn đội khắc được cả biome (hoang dã + Gardien) và các đội mạnh nhất khi chạy thử, rồi mô phỏng để chọn bộ ${T} đội cho tổng Géode suprême cao nhất (nếu bắt đầu dưới tầng 150 thì theo tổng số tầng). Thời gian khoảng vài phút tuỳ số con và số luồng.`}
 function runOwn(){
   if(anyBusy()){alert('Đang có một mô phỏng khác chạy.');return;}
   if(!poolOk()){alert('Chế độ này cần chạy song song (Web Worker) nhưng trình duyệt chưa bật được. Hãy thử Chrome/Edge/Safari bản mới.');return;}
@@ -1228,18 +1319,18 @@ function renderOwnRes(){
   const R=$('#results'); if(!lastRes||lastRes.kind!=='own') return; const res=lastRes.res;
   const byUid=Object.fromEntries(state.roster.map((m,i)=>[m.uid,{m,i}]));
   const list=res.teams.map((t,ti)=>{const uids=t.ix.map(x=>lastRes.uids[x]); const ms=uids.map(u=>byUid[u]).filter(Boolean); const a=agg(t.recs);
-    return {key:'own:'+ti,th:t.th,mean:a.mean,n:a.n,tag:'Locked build',getRecs:()=>t.recs,uids,
+    return {key:'own:'+ti,th:t.th,mean:a.mean,geo4:t.exp!=null?t.exp:((a.geo&&a.geo[4])||0),n:a.n,tag:'Locked build',getRecs:()=>t.recs,uids,
       mons:ms.map(({m})=>({id:m.id,name:cardName(m.id),shiny:m.shiny,like:m.like,hate:m.hate})),
       monsHtml:ms.map(({m,i})=>`<div class="mon"><b>${esc(rosterLabel(m,i))}</b><br><span class="tag up">Thích ${STAT_LBL[m.like]||'—'}</span><span class="tag dn">Ghét ${STAT_LBL[m.hate]||'—'}</span>${m.ban&&m.ban.length?'<br><span class="mut">Cấm chiêu: '+m.ban.map(k=>esc(titleKey(k))).join(', ')+'</span>':''}</div>`).join(''),
       actions:`<button class="sm" data-own-test="${ti}">→ Đưa vào Test 1 đội</button>`,
       bind:root=>root.querySelectorAll('[data-own-test]').forEach(b=>b.onclick=()=>{state.single.uids=[...uids];save();renderSingle();b.disabled=true;b.textContent='Đã đặt vào Test 1 đội ✓';})};});
-  list.sort((x,y)=>y.mean-x.mean);
-  const tot=list.reduce((a,c)=>a+c.mean,0);
+  const isGeo=res.obj==='geo'; list.sort((x,y)=>isGeo?(y.geo4-x.geo4)||(y.mean-x.mean):y.mean-x.mean);
+  const tot=list.reduce((a,c)=>a+c.mean,0), totG=list.reduce((a,c)=>a+c.geo4,0);
   const usedU=new Set(list.flatMap(c=>c.uids)); const unused=lastRes.uids.filter(u=>!usedU.has(u)&&byUid[u]).map(u=>esc(monLabel(byUid[u].m)+(byUid[u].m.rank?' R'+byUid[u].m.rank:'')));
   const cnt={}; list.forEach(c=>cnt[c.th]=(cnt[c.th]||0)+1);
-  let h=`<h3 style="font-size:15px">${list.length} đội từ ${res.N} Pokémon được tick — tổng <b>${f1(tot)}</b> tầng <span class="mut small">(trung bình ${f1(tot/Math.max(1,list.length))} tầng/đội)</span></h3>`;
+  let h=isGeo?`<h3 style="font-size:15px">${list.length} đội từ ${res.N} Pokémon được tick — <b>${f2(totG)}</b> Géode suprême kỳ vọng mỗi lượt ${list.length} chuyến <span class="mut small">(tổng ${f1(tot)} tầng, trung bình ${f1(tot/Math.max(1,list.length))} tầng/đội)</span></h3>`:`<h3 style="font-size:15px">${list.length} đội từ ${res.N} Pokémon được tick — tổng <b>${f1(tot)}</b> tầng <span class="mut small">(trung bình ${f1(tot/Math.max(1,list.length))} tầng/đội)</span></h3>`;
   if(list.length<res.req) h+=`<p class="note"><span class="err">Chỉ xếp được ${list.length}/${res.req} đội</span> (mỗi đội cần 3 con khác loài; hãy tick thêm Pokémon hoặc tăng "Tối đa mỗi biome").</p>`;
-  h+=`<p class="note">Đã thử ${nf0.format(res.tried)} đội; mỗi đội được chọn chạy ${res.runs} lần. Phân bổ: ${Object.entries(cnt).map(([th,k])=>BIOME[th]+' '+k).join(' · ')}.${unused.length?' Chưa dùng: '+unused.join(', ')+'.':''} Bấm vào một thẻ để xem thống kê chi tiết.</p>`;
+  h+=`<p class="note">${isGeo?'Mục tiêu: tổng Géode suprême kỳ vọng cao nhất (tính từ tầng bắt đầu). ':'Mục tiêu: tổng số tầng cao nhất (bắt đầu dưới tầng 150 nên chưa có Géode suprême). '}${res.covAdd?'Có '+res.covAdd+' đội ứng viên chọn theo khả năng khắc cả biome. ':''}Đã thử ${nf0.format(res.tried)} đội; mỗi đội được chọn chạy ${res.runs} lần. Phân bổ: ${Object.entries(cnt).map(([th,k])=>BIOME[th]+' '+k).join(' · ')}.${unused.length?' Chưa dùng: '+unused.join(', ')+'.':''} Bấm vào một thẻ để xem thống kê chi tiết.</p>`;
   R.innerHTML=h+gridHtml(list); R.classList.remove('mut'); bindCards(R);
 }
 function bindTopActions(root){
