@@ -174,7 +174,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
     <button data-mode="best">🔎 <b>Tìm đội tốt nhất</b><br><small>Thử mọi tổ hợp 3 con trong các Pokémon được tick ở tab 1</small></button>
     <button data-mode="target">🎯 <b>Tối ưu theo mục tiêu</b><br><small>Chọn trước 0–2 con, tìm top 3 tổ hợp bù vào tốt nhất</small></button>
     <button data-mode="single">🧪 <b>Test 1 đội</b><br><small>Chạy một đội và xem kết quả chi tiết</small></button>
-    <button data-mode="own">🧩 <b>Xếp 12 đội từ Pokémon đang có</b><br><small>Chia các con được tick thành nhiều đội, tổng số tầng cao nhất</small></button>
+    <button data-mode="own">🧩 <b>Xếp 10 đội từ Pokémon đang có</b><br><small>Chia các con được tick thành nhiều đội, tổng số tầng cao nhất</small></button>
   </div>
   <div class="mode-box" id="modeBest">
     <div class="row"><span id="bestInfo"></span><span class="grow"></span>
@@ -577,7 +577,8 @@ async function poolSearch(j,onProg){
     const m=sc.map(a=>a.reduce((x,y)=>x+y.f,0)/a.length);
     idx=idx.sort((a,b)=>m[b]-m[a]).slice(0,KMAX); pre={kept:idx.map(i=>j.roster[i].label),n:j.roster.length,k:KMAX};
   }
-  const numOk=c=>new Set(c.map(x=>j.roster[x].num??('u'+x))).size===c.length;
+  const fxIds=FX.map(s=>s.id);
+  const numOk=c=>new Set(c.map(x=>j.roster[x].num??('u'+x))).size===c.length&&apartOk([...fxIds,...c.map(x=>j.roster[x].spec.id)]);
   const combos=kcombos(idx,need,numOk);
   let cand=combos.map(ix=>({ix,recs:[]})); const FINAL=Math.max(15,j.runs);
   const keep1=Math.min(cand.length,Math.max(15,Math.ceil(cand.length*0.2))),keep2=Math.min(3,keep1);
@@ -594,7 +595,10 @@ async function poolSearch(j,onProg){
   const ordered=[...cand.sort((a,b)=>mean(b)-mean(a)),...rest.sort((a,b)=>mean(b)-mean(a))].slice(0,j.top||10);
   return {out:ordered.map(c=>({ix:c.ix,labels:[...FL,...c.ix.map(x=>j.roster[x].label)],recs:c.recs,full:fin.has(c)})),combos:combos.length,theme:j.theme,pre};
 }
-// ---- tối ưu 12 đội từ Pokémon đang có: tổng số tầng cao nhất ----
+// ---- tối ưu 10 đội từ Pokémon đang có: tổng số tầng cao nhất ----
+// Luật game (TEAM_APART): Kyurem đen không chung đội với Zekrom, Kyurem trắng không chung đội với Reshiram — shiny hay thường đều vậy.
+const APART=[[644,64601],[643,64602]];
+const apartOk=ids=>!APART.some(([a,b])=>ids.includes(a)&&ids.includes(b));
 function packTeams(L,T,CAP,N,M,iters){
   L=L.map(c=>({c,m:M(c)})).sort((a,b)=>b.m-a.m).slice(0,900);
   const fill=(sel,used,cnt,skip)=>{for(const x of L){if(sel.length>=T)break;if(skip&&Math.random()<skip)continue;if((cnt[x.c.th]||0)>=CAP)continue;if(x.c.ix.some(i=>used[i]))continue;sel.push(x);x.c.ix.forEach(i=>used[i]=1);cnt[x.c.th]=(cnt[x.c.th]||0)+1;}return sel};
@@ -620,7 +624,7 @@ async function poolOwn(j,onProg){
   async function ens(th,ix,n){const k=key(ix);let c=C[th].get(k);if(!c){c={ix:ix.slice().sort((a,b)=>a-b),th,recs:[]};C[th].set(k,c)}
     const need=n-c.recs.length;if(need>0) await runChunks(c.ix.map(i=>R[i].spec),th,j.from,need,j.region,r=>{c.recs.push(...r);tick(r.length)});return c}
   async function batch(name,jobs){phase=name;done=0;tot=jobs.reduce((a,[th,ix,n])=>{const c=C[th].get(key(ix));return a+Math.max(0,n-(c?c.recs.length:0))},0)||1;onProg(0,tot,phase);await Promise.all(jobs.map(([th,ix,n])=>ens(th,ix,n)));}
-  const numOk=ix=>new Set(ix.map(i=>R[i].num)).size===ix.length;
+  const numOk=ix=>new Set(ix.map(i=>R[i].num)).size===ix.length&&apartOk(ix.map(i=>R[i].spec.id));
   const all=()=>TH.flatMap(th=>[...C[th].values()]);
   const sig=sel=>sel.map(c=>c.th+':'+c.ix.join(',')).sort().join('|');
   try{
@@ -798,7 +802,8 @@ const PC_20261214={id:'pc-20261214',megas:[[130,71301],[248,72481],[373,73731],[
  [248,100,1,0,"atk","spa",1],
  [356,100,1,0,"atk","spa",1],
  [484,100,1,0,"spa","atk",1]]};
-if(!state.presets[PC_20261214.id]){
+if(state.presets[PC_20261214.id]&&!state.presets['own10-20261214']){state.settings.ownTeams=10;state.settings.ownCap=3;state.presets['own10-20261214']=1;}
+if(!state.presets[PC_20261214.id]){ state.presets['own10-20261214']=1;
   for(const [b,mg] of PC_20261214.megas){const m=state.roster.find(x=>x.id===b&&x.shiny&&x.rank===5); if(m) m.id=mg;}
   const used=new Set();
   for(const [id,level,rank,shiny,like,hate,pick] of PC_20261214.mons){
@@ -808,7 +813,7 @@ if(!state.presets[PC_20261214.id]){
     else { m={uid:uid(),id,level,rank,shiny:!!shiny,like,hate,ban:[],pick:!!pick}; state.roster.push(m); }
     used.add(m.uid);
   }
-  state.settings.from=150; state.settings.region='kalos';
+  state.settings.from=150; state.settings.region='kalos'; state.settings.ownTeams=10; state.settings.ownCap=3;
   state.presets[PC_20261214.id]=1;
 }
 try{localStorage.setItem(LS_KEY,JSON.stringify(state))}catch(e){}
@@ -954,6 +959,7 @@ function targetSetup(){
   const fu=[...new Set(state.target.uids.filter(u=>u&&byUid[u]))];
   const fixed=fu.map(u=>byUid[u]); const fnums=fixed.map(x=>numOfMon(x.m));
   if(new Set(fnums).size<fnums.length) return {err:'2 con chọn trước là cùng một loài. Mỗi đội cần 3 loài khác nhau.'};
+  if(!apartOk(fixed.map(x=>x.m.id))) return {err:'Kyurem đen không được chung đội với Zekrom, Kyurem trắng không được chung đội với Reshiram (luật game).'};
   const pool=state.roster.map((m,i)=>({m,i})).filter(x=>x.m.pick!==false&&!fu.includes(x.m.uid)&&!fnums.includes(numOfMon(x.m)));
   return {fixed,pool,need:3-fixed.length};
 }
@@ -1036,6 +1042,7 @@ function runCompare(single){
   if(!teams.length){alert('Hãy chọn đủ 3 Pokémon cho ít nhất một đội.');return;}
   for(const t of teams){ if(new Set(t.uids).size<3){alert(t.label+' đang chọn trùng một con. Mỗi đội cần 3 con khác nhau.');return;} }
   const byUid=Object.fromEntries(state.roster.map((m,i)=>[m.uid,{m,i}]));
+  for(const t of teams){ if(!apartOk(t.uids.map(u=>byUid[u].m.id))){alert(t.label+': Kyurem đen không được chung đội với Zekrom, Kyurem trắng không được chung đội với Reshiram (luật game).');return;} }
   const payload=teams.map(t=>({label:t.label+': '+t.uids.map(u=>{const m=byUid[u].m;return monLabel(m)+(m.rank?' R'+m.rank:'')+(m.shiny?' ✨':'')}).join(' · '),mons:t.uids.map(u=>specOf(byUid[u].m))}));
   const th=$('#themeSel').value; const themes=th==='*'?meta.themes.map(t=>t.key):[th];
   curJob={kind:'compare',themes,teams:payload};
@@ -1060,7 +1067,7 @@ $('#goBtn').onclick=()=>{const mo=state.settings.mode; if(mo==='best') runBest()
   sel.onchange=()=>{if(anyBusy()){alert('Đang chạy mô phỏng. Hãy dừng trước khi đổi số luồng.');sel.value=String(state.settings.threads||0);return;}
     state.settings.threads=+sel.value; save(); if(POOL.code) startPool(POOL.code);};})();
 // ---- chế độ xếp đội từ Pokémon đang có ----
-(function(){const t=$('#ownTeams'),c=$('#ownCap');for(let i=1;i<=18;i++)t.insertAdjacentHTML('beforeend',`<option${i===(state.settings.ownTeams||12)?' selected':''}>${i}</option>`);for(let i=1;i<=6;i++)c.insertAdjacentHTML('beforeend',`<option${i===(state.settings.ownCap||3)?' selected':''}>${i}</option>`);
+(function(){const t=$('#ownTeams'),c=$('#ownCap');for(let i=1;i<=18;i++)t.insertAdjacentHTML('beforeend',`<option${i===(state.settings.ownTeams||10)?' selected':''}>${i}</option>`);for(let i=1;i<=6;i++)c.insertAdjacentHTML('beforeend',`<option${i===(state.settings.ownCap||3)?' selected':''}>${i}</option>`);
   t.onchange=()=>{state.settings.ownTeams=+t.value;save();ownInfo()};c.onchange=()=>{state.settings.ownCap=+c.value;save();ownInfo()};
   $('#goTab1b').onclick=()=>document.querySelector('nav.tabs button[data-tab="1"]').click();})();
 function ownInfo(){const el=$('#ownInfo');if(!el)return;const n=ticked().length,want=+$('#ownTeams').value,cap=+$('#ownCap').value,T=Math.min(want,Math.floor(n/3),6*cap);
