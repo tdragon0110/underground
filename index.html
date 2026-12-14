@@ -231,6 +231,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
 </div>
 
 <div class="pane" id="pane3">
+<section id="secFarm">
+  <h2>💎 Đội farm Géode suprême của bạn <span class="mut small">(PC 14/12 · game v0.6.22)</span></h2>
+  <p class="small mut">10 chuyến/ngày · mỗi Pokémon chỉ đi 1 chuyến · mỗi biome tối đa 3 đội · luôn bắt đầu từ <b>tầng 150</b>. ✨ = shiny, không ký hiệu = bản thường. Tất cả Lv100 R5.</p>
+  <div style="overflow:auto"><table class="btbl"><tr><th>#</th><th>Biome</th><th style="text-align:left">Đội</th><th>Géode suprême / chuyến</th><th>Tầng TB</th></tr><tr><td>1</td><td>Flooded</td><td style="text-align:left">Kyurem trắng + Dialga✨ + Zekrom✨</td><td>0,38</td><td>~344</td></tr><tr><td>2</td><td>Flooded</td><td style="text-align:left">Dialga + Reshiram✨ + Mega Salamence✨</td><td>0,33</td><td>~324</td></tr><tr><td>3</td><td>Flooded</td><td style="text-align:left">Zekrom + Reshiram + Dragonite✨</td><td>0,30</td><td>~310</td></tr><tr><td>4</td><td>Galleries</td><td style="text-align:left">Gigalith✨ + Kyurem trắng✨ + Mega Lucario✨</td><td>0,31</td><td>~314</td></tr><tr><td>5</td><td>Galleries</td><td style="text-align:left">Lugia + Metagross✨ + Kyurem đen✨</td><td>0,31</td><td>~311</td></tr><tr><td>6</td><td>Galleries</td><td style="text-align:left">Kyurem đen + Magnezone✨ + Rhyperior✨</td><td>0,30</td><td>~310</td></tr><tr><td>7</td><td>Crystal</td><td style="text-align:left">Giratina-O + Ho-Oh + Mega Gyarados✨</td><td>0,33</td><td>~321</td></tr><tr><td>8</td><td>Crystal</td><td style="text-align:left">Ho-Oh✨ + Golurk✨ + Volcarona✨</td><td>0,29</td><td>~303</td></tr><tr><td>9</td><td>Volcanic</td><td style="text-align:left">Kyogre + Slaking✨ + Walrein✨</td><td>0,26</td><td>~292</td></tr><tr><td>10</td><td>Dark</td><td style="text-align:left">Escavalier✨ + Mega Tyranitar✨ + Mega Garchomp✨</td><td>0,24</td><td>~284</td></tr></table></div>
+  <p class="note">Tổng ≈ <b>3,1 Géode suprême / ngày</b>. Mỗi đội đã kiểm 200 chuyến từ tầng 150. Muốn tự kiểm: tab 2 → “Chạy test đội”, chọn biome và “Bắt đầu từ tầng” = 150, xem cột <b>Suprême</b>.</p>
+</section>
 <section>
   <h2 id="topTitle">Top 3 đội hình tối ưu cho từng biome</h2>
   <div class="segs">
@@ -480,8 +486,8 @@ function WORKER_API(){
       for(let i=0;i<d.n;i++){ G.S.mons.length=0; G.S.team=[];
         const mons=d.team.map(buildMon); const r=await U.simulate(mons,U.themeOf(d.theme),d.from,null);
         let L=null; try{L=U.lootSum({res:{loot:r.loot}},r.floors,r.loot)}catch(x){}
-        L=L||{money:0,shards:0,geodes:[0,0,0,0]};
-        recs.push({f:r.floors,lost:r.lost||null,g:r.guards||0,m:L.money||0,s:L.shards||0,geo:(L.geodes||[0,0,0,0]).slice(0,4)}); }
+        L=L||{money:0,shards:0,geodes:[0,0,0,0,0]};
+        recs.push({f:r.floors,lost:r.lost||null,g:r.guards||0,m:L.money||0,s:L.shards||0,geo:(L.geodes||[0,0,0,0,0]).slice(0,5)}); }
       postMessage({type:'res',id:d.id,recs});
     }catch(x){postMessage({type:'err',id:d.id,msg:String(x&&x.message||x)})}};
   postMessage({type:'ready'});
@@ -740,6 +746,70 @@ if(!state.presets[PC_20261207.id]){
     used.add(m.uid);
   }
   state.presets[PC_20261207.id]=1;
+}
+// Ảnh chụp PC ngày 14/12 (bản game v0.6.22): Mega Gyarados/Tyranitar/Salamence/Garchomp/Lucario✨ là chính các con shiny R5 đã Mega.
+const PC_20261214={id:'pc-20261214',megas:[[130,71301],[248,72481],[373,73731],[445,74451],[448,74481]],mons:[
+ [62,100,5,1,"atk","spa",1],
+ [71301,100,5,1,"atk","spa",1],
+ [149,100,5,1,"atk","spa",1],
+ [212,100,5,1,"atk","spa",1],
+ [72481,100,5,1,"atk","spa",1],
+ [250,100,5,1,"atk","spa",1],
+ [282,100,5,1,"spa","atk",1],
+ [289,100,5,1,"atk","spa",1],
+ [365,100,5,1,"spa","atk",1],
+ [369,100,5,1,"atk","spa",1],
+ [73731,100,5,1,"atk","spa",1],
+ [376,100,5,1,"atk","spa",1],
+ [407,100,5,1,"spa","atk",1],
+ [74451,100,5,1,"atk","spa",1],
+ [74481,100,5,1,"atk","spa",1],
+ [462,100,5,1,"spa","atk",1],
+ [464,100,5,1,"atk","spa",1],
+ [468,100,5,1,"spa","atk",1],
+ [483,100,5,1,"spa","atk",1],
+ [503,100,5,1,"spa","atk",1],
+ [526,100,5,1,"atk","spa",1],
+ [560,100,5,1,"atk","spa",1],
+ [589,100,5,1,"atk","spa",1],
+ [598,100,5,1,"atk","spa",1],
+ [609,100,5,1,"spa","atk",1],
+ [623,100,5,1,"atk","spa",1],
+ [635,100,5,1,"spa","atk",1],
+ [637,100,5,1,"spa","atk",1],
+ [643,100,5,1,"spa","atk",1],
+ [644,100,5,1,"atk","spa",1],
+ [64601,100,5,1,"atk","spa",1],
+ [64602,100,5,1,"spa","atk",1],
+ [249,100,5,0,"spa","atk",1],
+ [250,100,5,0,"atk","spa",1],
+ [382,100,5,0,"spa","atk",1],
+ [483,100,5,0,"spa","atk",1],
+ [48701,100,5,0,"spa","atk",1],
+ [643,100,5,0,"spa","atk",1],
+ [644,100,5,0,"atk","spa",1],
+ [64601,100,5,0,"atk","spa",1],
+ [64602,100,5,0,"spa","atk",1],
+ [383,100,3,0,"atk","spa",1],
+ [477,100,3,1,"atk","spa",1],
+ [639,100,3,0,"atk","spa",1],
+ [76,100,2,1,"atk","spa",1],
+ [445,100,2,0,"atk","spa",1],
+ [248,100,1,0,"atk","spa",1],
+ [356,100,1,0,"atk","spa",1],
+ [484,100,1,0,"spa","atk",1]]};
+if(!state.presets[PC_20261214.id]){
+  for(const [b,mg] of PC_20261214.megas){const m=state.roster.find(x=>x.id===b&&x.shiny&&x.rank===5); if(m) m.id=mg;}
+  const used=new Set();
+  for(const [id,level,rank,shiny,like,hate,pick] of PC_20261214.mons){
+    const free=x=>!used.has(x.uid)&&x.id===id&&!!x.shiny===!!shiny;
+    let m=state.roster.find(x=>free(x)&&x.rank===rank)||state.roster.find(free);
+    if(m) Object.assign(m,{level,rank,shiny:!!shiny,like,hate,pick:!!pick});
+    else { m={uid:uid(),id,level,rank,shiny:!!shiny,like,hate,ban:[],pick:!!pick}; state.roster.push(m); }
+    used.add(m.uid);
+  }
+  state.settings.from=150; state.settings.region='kalos';
+  state.presets[PC_20261214.id]=1;
 }
 try{localStorage.setItem(LS_KEY,JSON.stringify(state))}catch(e){}
 if(state.settings.tab&&state.settings.tab!=='1') document.querySelector(`nav.tabs button[data-tab="${state.settings.tab}"]`)?.click();
@@ -1018,14 +1088,14 @@ function agg(recs){
   const fl=recs.map(r=>r.f).sort((a,b)=>a-b);
   const med=n%2?fl[(n-1)/2]:(fl[n/2-1]+fl[n/2])/2;
   const avg=k=>recs.reduce((a,r)=>a+(r[k]||0),0)/n;
-  const geo=[0,1,2,3].map(i=>recs.reduce((a,r)=>a+((r.geo||[])[i]||0),0)/n);
+  const geo=[0,1,2,3,4].map(i=>recs.reduce((a,r)=>a+((r.geo||[])[i]||0),0)/n);
   const mean=avg('f'), sd=Math.sqrt(recs.reduce((a,r)=>a+(r.f-mean)**2,0)/Math.max(1,n-1));
   return {n,mean,se:sd/Math.sqrt(n),med,min:fl[0],max:fl[n-1],g:avg('g'),m:avg('m'),s:avg('s'),geo,r500:recs.filter(r=>r.f>=500).length/n,guardLoss:recs.filter(r=>r.lost==='guard').length/n};
 }
 function barsHtml(rows){return '<div class="bars">'+rows.map(([l,v])=>`<div class="bar"><span>${l}</span><div class="t"><i style="width:${(v*100).toFixed(1)}%"></i></div><span class="p">${pc1(v)}</span></div>`).join('')+'</div>'}
 function histRows(recs){const n=recs.length||1;const rows=[];for(let lo=0;lo<500;lo+=50){const hi=lo+49;const c=recs.filter(r=>lo===450?r.f>=450:(r.f>=lo&&r.f<=hi)).length;rows.push([lo===450?'450–500':lo+'–'+hi,c/n]);}return rows}
 function mileRows(recs){const n=recs.length||1;return MILES.map(m=>['Floor '+m,recs.filter(r=>r.f>=m).length/n])}
-function biomeRow(name,a){return `<tr><td>${esc(name)}</td><td>${a.n}</td><td>${f1(a.mean)}</td><td>${f1(a.med)}</td><td>${a.min}–${a.max}</td><td>${f1(a.g)}</td><td>${nf0.format(Math.round(a.m))}</td><td>${f1(a.s)}</td><td>${f2(a.geo[0])}</td><td>${f2(a.geo[1])}</td><td>${f2(a.geo[2])}</td><td>${f2(a.geo[3])}</td><td>${pc1(a.guardLoss)}</td></tr>`}
+function biomeRow(name,a){return `<tr><td>${esc(name)}</td><td>${a.n}</td><td>${f1(a.mean)}</td><td>${f1(a.med)}</td><td>${a.min}–${a.max}</td><td>${f1(a.g)}</td><td>${nf0.format(Math.round(a.m))}</td><td>${f1(a.s)}</td><td>${f2(a.geo[0])}</td><td>${f2(a.geo[1])}</td><td>${f2(a.geo[2])}</td><td>${f2(a.geo[3])}</td><td>${f2(a.geo[4]||0)}</td><td>${pc1(a.guardLoss)}</td></tr>`}
 function dashboardHtml(team,filter){
   const ths=Object.keys(team.byTheme).filter(t=>team.byTheme[t].length);
   const all=ths.flatMap(t=>team.byTheme[t]);
@@ -1036,11 +1106,11 @@ function dashboardHtml(team,filter){
     <div class="card"><div class="l">Mean final floor</div><div class="v">${f1(A.mean)}</div></div>
     <div class="card"><div class="l">Best floor</div><div class="v">${A.max}</div></div>
     <div class="card"><div class="l">Floor 500 rate</div><div class="v">${pc1(A.r500)}</div></div></div>`;
-  h+=`<h3>By biome - averages per run</h3><div style="overflow:auto"><table class="btbl"><tr><th>Biome</th><th>Runs</th><th>Mean floor</th><th>Median</th><th>Min–max</th><th>Guards</th><th>Money</th><th>Shards</th><th>Common</th><th>Uncommon</th><th>Rare</th><th>Legendary</th><th>Lost to guard</th></tr>`+
+  h+=`<h3>By biome - averages per run</h3><div style="overflow:auto"><table class="btbl"><tr><th>Biome</th><th>Runs</th><th>Mean floor</th><th>Median</th><th>Min–max</th><th>Guards</th><th>Money</th><th>Shards</th><th>Common</th><th>Uncommon</th><th>Rare</th><th>Legendary</th><th>Suprême</th><th>Lost to guard</th></tr>`+
      ths.map(t=>biomeRow(BIOME[t]||t,agg(team.byTheme[t]))).join('')+(ths.length>1?biomeRow('All biomes',A).replace('<tr>','<tr style="font-weight:600">'):'')+`</table></div>`;
   const opts=ths.length>1?`<select data-filter>${['*',...ths].map(t=>`<option value="${t}"${t===(filter||'*')?' selected':''}>${t==='*'?'All biomes':BIOME[t]||t}</option>`).join('')}</select>`:'';
   h+=`<div class="cols"><div><h3>Final floor distribution ${opts}</h3>${barsHtml(histRows(sel))}</div><div><h3>Floor milestones reached</h3>${barsHtml(mileRows(sel))}</div></div>`;
-  h+=`<p class="note">Geode: Common / Uncommon / Rare / Legendary = số geode trung bình mỗi chuyến. Money, Shards: tổng trung bình mỗi chuyến (đã gồm thưởng thắng trận, tường và Gardien). Chưa tính thưởng mốc tầng lần đầu.</p>`;
+  h+=`<p class="note">Geode: Common / Uncommon / Rare / Legendary / Suprême = số geode trung bình mỗi chuyến. Géode suprême chỉ rơi từ tầng 150 trở lên (cần đã mở Mega); muốn farm thì chọn “Bắt đầu từ tầng” = 150. Money, Shards: tổng trung bình mỗi chuyến (đã gồm thưởng thắng trận, tường và Gardien). Chưa tính thưởng mốc tầng lần đầu.</p>`;
   return h;
 }
 let lastRes=null, viewIdx=0, viewFilter='*';
@@ -1099,7 +1169,7 @@ function onDone(d){
 }
 
 // ---------- Tab 3: precomputed optimal teams ----------
-const unpack=a=>({f:a[0],lost:a[1]===1?'guard':a[1]===2?'wild':null,g:a[2],m:a[3],s:a[4],geo:[a[5],a[6],a[7],a[8]]});
+const unpack=a=>({f:a[0],lost:a[1]===1?'guard':a[1]===2?'wild':null,g:a[2],m:a[3],s:a[4],geo:[a[5],a[6],a[7],a[8],a[9]||0]});
 const topRecs={}; // key biome|rank -> recs (may be replaced by user's re-run)
 const openDash={};
 function topMonHtml(m){
