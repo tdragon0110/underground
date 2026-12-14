@@ -7,3 +7,8 @@ Công cụ mô phỏng Underground chạy hoàn toàn trong trình duyệt.
 - Không đăng nhập, không dùng tài khoản game.
 
 Mở trang: xem mục **Pages** của repo này.
+
+
+## App chạy trên máy (cùng thuật toán)
+
+Xem thư mục `cli/` (hướng dẫn trong `cli/README.md`). Thuật toán dùng chung nằm ở `core/ugcore.js`; web nhúng đúng file này khi build.
