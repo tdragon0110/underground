@@ -1,0 +1,39 @@
+# ugopt — xếp đội Underground tối ưu (chạy trên máy, offline)
+
+Dùng **đúng thuật toán của web** (file `core/ugcore.js`), nhưng chạy trực tiếp trên máy: không cần mở trình duyệt, dùng được tất cả các nhân CPU, và lưu kết quả vào file để lần sau chạy rất nhanh.
+
+- Không kết nối mạng, không đăng nhập, không đụng tới tài khoản game.
+- File game (`app.*.js`) bạn tự lưu từ trình duyệt; app chỉ đọc nó trên máy bạn.
+
+## Cách 1 — file `ugopt.exe` (Windows, không cần cài gì)
+1. Lưu `ugopt.exe` vào một thư mục, ví dụ `C:\Users\<bạn>\Downloads\ugopt\`.
+2. Trên web: tab 1 → **Xuất danh sách** → dán vào file `pc.json` trong cùng thư mục.
+3. Mở **cmd** tại thư mục đó và chạy, ví dụ:
+```
+ugopt.exe --bundle app.4a1547283b.js --roster pc.json --plan flooded:1,tunnels:1,crystal:1
+ugopt.exe --bundle app.4a1547283b.js --roster pc.json --teams 10 --cap 3
+```
+
+## Cách 2 — chạy bằng Node.js (18 trở lên)
+```
+node cli/ugopt.js --bundle app.4a1547283b.js --roster pc.json --plan flooded:1,tunnels:1,crystal:1
+```
+
+## Tùy chọn
+| Tùy chọn | Ý nghĩa | Mặc định |
+|---|---|---|
+| `--plan flooded:1,tunnels:1,crystal:1` | số đội cho từng biome (tunnels = galleries) | tự chọn biome |
+| `--teams 10 --cap 3` | số đội, tối đa mỗi biome (khi không có `--plan`) | 10, 3 |
+| `--from 150` | tầng bắt đầu (từ 150 mới có Géode suprême) | 150 |
+| `--runs 30` | số chuyến mỗi đội khi xếp | 30 |
+| `--validate 200` | kiểm lại các đội cuối bằng chuyến mới | 200 |
+| `--threads N` | số luồng | số nhân − 1 |
+| `--minrank 5` | chỉ dùng con từ rank này | 0 |
+| `--cache ugcache.json` | file lưu kết quả (lần sau nhanh hơn) | `ugcache.json` |
+| `--out ketqua.json` | lưu kết quả ra file | — |
+
+Biome: `flooded`, `volcanic`, `crystal`, `dark`, `ancient`, `galleries` (= Tunnels).
+
+Luật xếp đội: mỗi con chỉ đi 1 đội; mỗi đội 3 loài khác nhau; Kyurem đen không chung đội với Zekrom hay Kyurem trắng; Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).
+
+Mục tiêu: tổng **Géode suprême kỳ vọng** cao nhất (bắt đầu dưới tầng 150 thì theo tổng số tầng). Ứng viên gồm đội mạnh khi chạy thử và đội khắc được cả biome (Pokémon hoang dã + Gardien); mọi đội được so trên cùng chuỗi ngẫu nhiên; khi chỉ cần ít đội, các đội dẫn đầu được chạy 100 lần trước khi chọn.
