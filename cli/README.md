@@ -6,13 +6,14 @@ Dùng **đúng thuật toán của web** (file `core/ugcore.js`), nhưng chạy 
 - File game (`app.*.js`) bạn tự lưu từ trình duyệt; app chỉ đọc nó trên máy bạn.
 
 ## Cách 1 — file `ugopt.exe` (Windows, không cần cài gì)
-1. Lưu `ugopt.exe` vào một thư mục, ví dụ `C:\Users\<bạn>\Downloads\ugopt\`.
-2. Trên web: tab 1 → **Xuất danh sách** → dán vào file `pc.json` trong cùng thư mục.
-3. Mở **cmd** tại thư mục đó và chạy, ví dụ:
-```
-ugopt.exe --bundle app.4a1547283b.js --roster pc.json --plan flooded:1,tunnels:1,crystal:1
-ugopt.exe --bundle app.4a1547283b.js --roster pc.json --teams 10 --cap 3
-```
+1. Giải nén `ugopt.exe` vào thư mục **Downloads** (cùng chỗ với file game `app.xxxx.js`), hoặc để file game cạnh `ugopt.exe`.
+2. Trên web: tab 1 → bỏ tick các con đã đi hôm nay → bấm **Xuất danh sách** (danh sách được copy vào clipboard).
+3. **Bấm đúp `ugopt.exe`.** Nếu Windows hiện “Windows protected your PC” → bấm *More info* → *Run anyway* (file chưa ký số).
+4. Làm theo màn hình: nhấn Enter để lấy danh sách vừa copy → gõ biome, ví dụ `flooded:1,tunnels:1,crystal:1` (để trống = tự xếp 10 đội) → chờ kết quả → nhấn Enter để đóng.
+
+Lần sau app nhớ danh sách (`pc.json`) và kết quả đã chạy (`ugcache.json`) nên nhanh hơn nhiều. Muốn dùng danh sách mới thì gõ `c` khi được hỏi.
+
+Dùng dòng lệnh (tùy chọn): `ugopt.exe --bundle app.4a1547283b.js --roster pc.json --plan flooded:1,tunnels:1,crystal:1`
 
 ## Cách 2 — chạy bằng Node.js (18 trở lên)
 ```
