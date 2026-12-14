@@ -596,8 +596,8 @@ async function poolSearch(j,onProg){
   return {out:ordered.map(c=>({ix:c.ix,labels:[...FL,...c.ix.map(x=>j.roster[x].label)],recs:c.recs,full:fin.has(c)})),combos:combos.length,theme:j.theme,pre};
 }
 // ---- tối ưu 10 đội từ Pokémon đang có: tổng số tầng cao nhất ----
-// Luật game (TEAM_APART): Kyurem đen không chung đội với Zekrom, Kyurem trắng không chung đội với Reshiram — shiny hay thường đều vậy.
-const APART=[[644,64601],[643,64602]];
+// Luật: Kyurem đen không chung đội với Zekrom, Kyurem trắng không chung đội với Reshiram (TEAM_APART của game), và Kyurem đen không chung đội với Kyurem trắng (cùng loài Kyurem) — shiny hay thường đều vậy.
+const APART=[[644,64601],[643,64602],[64601,64602]];
 const apartOk=ids=>!APART.some(([a,b])=>ids.includes(a)&&ids.includes(b));
 function packTeams(L,T,CAP,N,M,iters){
   L=L.map(c=>({c,m:M(c)})).sort((a,b)=>b.m-a.m).slice(0,900);
@@ -959,7 +959,7 @@ function targetSetup(){
   const fu=[...new Set(state.target.uids.filter(u=>u&&byUid[u]))];
   const fixed=fu.map(u=>byUid[u]); const fnums=fixed.map(x=>numOfMon(x.m));
   if(new Set(fnums).size<fnums.length) return {err:'2 con chọn trước là cùng một loài. Mỗi đội cần 3 loài khác nhau.'};
-  if(!apartOk(fixed.map(x=>x.m.id))) return {err:'Kyurem đen không được chung đội với Zekrom, Kyurem trắng không được chung đội với Reshiram (luật game).'};
+  if(!apartOk(fixed.map(x=>x.m.id))) return {err:'Kyurem đen và Kyurem trắng không được chung đội; Kyurem đen không chung đội với Zekrom, Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).'};
   const pool=state.roster.map((m,i)=>({m,i})).filter(x=>x.m.pick!==false&&!fu.includes(x.m.uid)&&!fnums.includes(numOfMon(x.m)));
   return {fixed,pool,need:3-fixed.length};
 }
@@ -1042,7 +1042,7 @@ function runCompare(single){
   if(!teams.length){alert('Hãy chọn đủ 3 Pokémon cho ít nhất một đội.');return;}
   for(const t of teams){ if(new Set(t.uids).size<3){alert(t.label+' đang chọn trùng một con. Mỗi đội cần 3 con khác nhau.');return;} }
   const byUid=Object.fromEntries(state.roster.map((m,i)=>[m.uid,{m,i}]));
-  for(const t of teams){ if(!apartOk(t.uids.map(u=>byUid[u].m.id))){alert(t.label+': Kyurem đen không được chung đội với Zekrom, Kyurem trắng không được chung đội với Reshiram (luật game).');return;} }
+  for(const t of teams){ if(!apartOk(t.uids.map(u=>byUid[u].m.id))){alert(t.label+': Kyurem đen và Kyurem trắng không được chung đội; Kyurem đen không chung đội với Zekrom, Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).');return;} }
   const payload=teams.map(t=>({label:t.label+': '+t.uids.map(u=>{const m=byUid[u].m;return monLabel(m)+(m.rank?' R'+m.rank:'')+(m.shiny?' ✨':'')}).join(' · '),mons:t.uids.map(u=>specOf(byUid[u].m))}));
   const th=$('#themeSel').value; const themes=th==='*'?meta.themes.map(t=>t.key):[th];
   curJob={kind:'compare',themes,teams:payload};
