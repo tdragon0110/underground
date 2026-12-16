@@ -7,6 +7,8 @@ const SEED=(th,from)=>{let h=2166136261;for(const ch of th+'|'+from){h^=ch.charC
 function kcombos(idx,k,ok){const res=[],c=[];(function rec(st){if(c.length===k){res.push([...c]);return}for(let i=st;i<idx.length;i++){c.push(idx[i]);if(ok(c))rec(i+1);c.pop()}})(0);return res}
 const APART=[[644,64601],[643,64602],[64601,64602]];
 const apartOk=ids=>!APART.some(([a,b])=>ids.includes(a)&&ids.includes(b));
+// Luật game: mỗi đội chỉ 1 Mega (Souterrain, phiêu lưu, Élite đều vậy)
+const megaOk=(ents,extra)=>(extra|0)+ents.filter(e=>e&&e.mega).length<=1;
 function codeHash(c){let h=2166136261;for(let i=0;i<c.length;i+=7){h^=c.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)+'.'+c.length.toString(36)}
 const packRec=r=>[r.f,r.lost==='guard'?1:r.lost==='wild'?2:0,r.g,r.m,r.s,...(r.geo||[0,0,0,0,0])];
 const unpackRec=a=>({f:a[0],lost:a[1]===1?'guard':a[1]===2?'wild':null,g:a[2],m:a[3],s:a[4],geo:[a[5]||0,a[6]||0,a[7]||0,a[8]||0,a[9]||0]});
@@ -21,6 +23,10 @@ function patchCodeX(code){let memo=false;
   // nhớ chỉ số đã tính của từng con (cùng loài, cấp, rank, taste → cùng kết quả): nhanh hơn ~20–50%, kết quả giống hệt
   code=code.replace(/function ([\w$]+)\(([\w$]+)\)\{const ([\w$]+)=([\w$]+)\[\2\.id\]\.stats,([\w$]+)=([\w$]+)\(\2\),([\w$]+)=([\w$]+)\(\2\),/,(m0,fn,h,ye,r,De,Ps,Oa,Zn)=>{memo=true;
     return 'function '+fn+'('+h+'){const __L='+Ps+'('+h+'),__R='+Zn+'('+h+');if('+h+'.__sv&&'+h+'.__si==='+h+'.id&&'+h+'.__sl===__L&&'+h+'.__sr===__R&&'+h+'.__st==='+h+'.taste)return '+h+'.__sv;const __v='+fn+'__0('+h+');'+h+'.__si='+h+'.id;'+h+'.__sl=__L;'+h+'.__sr=__R;'+h+'.__st='+h+'.taste;'+h+'.__sv=__v;return __v}function '+fn+'__0('+h+'){const '+ye+'='+r+'['+h+'.id].stats,'+De+'='+Ps+'('+h+'),'+Oa+'='+Zn+'('+h+'),';});
+  if(!memo){ // bản game 16/12: statsOf có thêm tham số (cấp thật / cấp trận)
+    code=code.replace(/function ([\w$]+)\(([\w$]+),([\w$]+)\)\{const ([\w$]+)=([\w$]+)\[\2\.id\]\.stats,([\w$]+)=\3\?\2\.level:([\w$]+)\(\2\),([\w$]+)=([\w$]+)\(\2,\3\),/,(m0,fn,h,E,ca,X,qa,Lv,at,Rf)=>{memo=true;
+      return 'function '+fn+'('+h+','+E+'){const __L='+E+'?'+h+'.level:'+Lv+'('+h+'),__R='+Rf+'('+h+','+E+');if('+h+'.__sv&&'+h+'.__si==='+h+'.id&&'+h+'.__sl===__L&&'+h+'.__sr===__R&&'+h+'.__st==='+h+'.taste)return Object.assign({},'+h+'.__sv);const __v='+fn+'__0('+h+','+E+');'+h+'.__si='+h+'.id;'+h+'.__sl=__L;'+h+'.__sr=__R;'+h+'.__st='+h+'.taste;'+h+'.__sv=__v;return Object.assign({},__v)}function '+fn+'__0('+h+','+E+'){const '+ca+'='+X+'['+h+'.id].stats,'+qa+'='+E+'?'+h+'.level:'+Lv+'('+h+'),'+at+'='+Rf+'('+h+','+E+'),';});
+  }
   return {memo,code:code.replace(/(a\.App=\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}),[A-Za-z_$][\w$]*\(\)\}\(\)\}\)\(\);\s*$/,'$1}()})();')};
 }
 function covTop(CV,N,TH,numOk,K){
@@ -80,7 +86,7 @@ async function optimize(j,env,onProg){
     await c.p;return c}
   const flush=async()=>{const e=[...dirty].map(c=>[c.tk,c.recs.map(packRec)]);dirty.clear();await env.cachePut(CPFX,e)};
   async function batch(name,jobs){phase=name;done=0;tot=jobs.reduce((a,[th,ix,n])=>{const c=C[th].get(key(ix));const have=c?c.recs.length:((CACHE.get(tkey(th,ix))||[]).length);return a+Math.max(0,n-have)},0)||1;onProg(0,tot,phase);await Promise.all(jobs.map(([th,ix,n])=>ens(th,ix,n)));await flush();}
-  const numOk=ix=>new Set(ix.map(i=>R[i].num)).size===ix.length&&apartOk(ix.map(i=>R[i].spec.id));
+  const numOk=ix=>new Set(ix.map(i=>R[i].num)).size===ix.length&&apartOk(ix.map(i=>R[i].spec.id))&&megaOk(ix.map(i=>R[i]));
   const all=()=>TH.flatMap(th=>[...C[th].values()]);
   const sig=sel=>sel.map(c=>c.th+':'+c.ix.join(',')).sort().join('|');
   try{
@@ -141,6 +147,6 @@ async function optimize(j,env,onProg){
     return {teams:sel.map(c=>({th:c.th,ix:c.ix,recs:c.recs,exp:curve?M(c)/1000:null,mean:c.recs.reduce((a,r)=>a+r.f,0)/Math.max(1,c.recs.length)})),T,N,tried:all().length,runs:FINAL,req:T,plan:PLAN,obj:curve?'geo':'floor',covAdd,curve};
   }catch(e){if(e==='cancelled'||(env.cancelled&&env.cancelled())) return {cancelled:true}; throw e;}
 }
-const api={packExact,SEED,kcombos,APART,apartOk,codeHash,packRec,unpackRec,specKey,moduleNames,patchCode:patchCodeX,covTop,packTeams,optimize};
+const api={packExact,SEED,kcombos,APART,apartOk,megaOk,codeHash,packRec,unpackRec,specKey,moduleNames,patchCode:patchCodeX,covTop,packTeams,optimize};
 if(typeof module!=='undefined'&&module.exports) module.exports=api; else root.UGCORE=api;
 })(typeof self!=='undefined'?self:this);
