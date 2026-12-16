@@ -9,6 +9,11 @@ Công cụ mô phỏng Underground chạy hoàn toàn trong trình duyệt.
 Mở trang: xem mục **Pages** của repo này.
 
 
-## App chạy trên máy (cùng thuật toán)
+## App chạy trên máy (cùng giao diện với web)
 
-Xem thư mục `cli/` (hướng dẫn trong `cli/README.md`). Thuật toán dùng chung nằm ở `core/ugcore.js`; web nhúng đúng file này khi build.
+`UGOptimizer.exe` mở một cửa sổ riêng giống hệt trang web, tự nạp file game mới nhất trong **Downloads**, chạy offline trên máy bạn. Hướng dẫn trong `cli/README.md`. Thuật toán dùng chung nằm ở `core/ugcore.js`; web nhúng đúng file này khi build.
+
+## Luật xếp đội
+- Mỗi đội 3 loài khác nhau, **chỉ 1 Mega** (luật của game).
+- Kyurem đen không chung đội với Zekrom hay Kyurem trắng; Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).
+- Xếp nhiều đội: mỗi con chỉ đi 1 đội.
