@@ -4,9 +4,10 @@ const {parentPort,workerData}=require('worker_threads');
 const CORE=require(path.join(__dirname,'..','core','ugcore.js'));
 process.on('uncaughtException',()=>{});process.on('unhandledRejection',()=>{});
 const raw=fs.readFileSync(workerData.bundle,'utf8');
-const P=CORE.patchCode(raw); if(!P.code){parentPort.postMessage({fail:'Không nhận ra cấu trúc file game'});return;}
+const P=CORE.patchCode(raw); if(P.code&&process.env.UG_NOMEMO)P.code=P.code.replace('.__sv&&','.__sv&&false&&'); if(!P.code){parentPort.postMessage({fail:'Không nhận ra cấu trúc file game'});return;}
 const CustomEvent=globalThis.CustomEvent||class extends Event{constructor(t,o){super(t,o);this.detail=o&&o.detail!==undefined?o.detail:null}};
-const ctx={AbortController,AbortSignal,atob,btoa,Blob,Headers,Request,Response,DOMException,console:{log(){},warn(){},error(){},info(){},debug(){}},setTimeout,clearTimeout,setInterval,clearInterval,performance,queueMicrotask,URL,TextEncoder,TextDecoder,Intl,MessageChannel,structuredClone,Event,EventTarget,CustomEvent,crypto:require('crypto').webcrypto,navigator:{language:'fr',languages:['fr'],userAgent:'ugopt'},location:{origin:'null',href:'about:blank',pathname:'/',search:'',hash:'',hostname:''},fetch:()=>Promise.reject(new Error('offline'))};
+// Chỉ giữ hẹn giờ 0 ms (mô phỏng cần để nhường lượt); bỏ hẹn giờ giao diện của game (bản mới có vòng lặp làm đầy bộ nhớ)
+const ctx={AbortController,AbortSignal,atob,btoa,Blob,Headers,Request,Response,DOMException,console:{log(){},warn(){},error(){},info(){},debug(){}},setTimeout:(f,ms,...a)=>(+ms||0)<=1?setTimeout(f,0,...a):0,clearTimeout,setInterval:()=>0,clearInterval(){},performance,queueMicrotask,URL,TextEncoder,TextDecoder,Intl,MessageChannel,structuredClone,Event,EventTarget,CustomEvent,crypto:require('crypto').webcrypto,navigator:{language:'fr',languages:['fr'],userAgent:'ugopt'},location:{origin:'null',href:'about:blank',pathname:'/',search:'',hash:'',hostname:''},fetch:()=>Promise.reject(new Error('offline'))};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'..','core','ugshim.js'),'utf8'),ctx);vm.runInContext('globalThis.__FAST=true',ctx);
 try{vm.runInContext(P.code,ctx,{filename:'game.js'})}catch(e){}
 const PC=ctx.__PC; if(!PC||!PC.Underground){parentPort.postMessage({fail:'Không tìm thấy bộ máy Underground'});return;}
@@ -28,6 +29,6 @@ async function run(d){setRegions(d.region);const recs=[];
     let L=null;try{L=U.lootSum({res:{loot:r.loot}},r.floors,r.loot)}catch(x){}L=L||{money:0,shards:0,geodes:[0,0,0,0,0]};
     recs.push({f:r.floors,lost:r.lost||null,g:r.guards||0,m:L.money||0,s:L.shards||0,geo:(L.geodes||[0,0,0,0,0]).slice(0,5)});}
   return recs;}
-parentPort.on('message',async m=>{try{let r;if(m.op==='run')r=await run(m);else if(m.op==='cov'){setRegions(m.region);r=covData(m.specs,m.from||1);}else if(m.op==='meta'){r={themes:PC.CONFIG.UNDERGROUND.THEMES.map(t=>t.key),species:PC.POKEDEX.map(x=>({id:x.id,key:x.key,num:x.num??x.id,types:x.types,bst:Object.values(x.stats).reduce((a,b)=>a+b,0),leg:!!(x.legendary||x.mythical)})),memo:P.memo};}
+parentPort.on('message',async m=>{try{let r;if(m.op==='run')r=await run(m);else if(m.op==='cov'){setRegions(m.region);r=covData(m.specs,m.from||1);}else if(m.op==='meta'){r={themes:PC.CONFIG.UNDERGROUND.THEMES.map(t=>t.key),species:PC.POKEDEX.map(x=>({id:x.id,key:x.key,num:x.num??x.id,types:x.types,bst:Object.values(x.stats).reduce((a,b)=>a+b,0),leg:!!(x.legendary||x.mythical),mega:!!(PC.FORMS&&PC.FORMS.isMega&&PC.FORMS.isMega(x.id))})),memo:P.memo};}
   parentPort.postMessage({id:m.id,r});}catch(e){parentPort.postMessage({id:m.id,err:String(e&&e.message||e)})}});
 parentPort.postMessage({ready:true,memo:P.memo});

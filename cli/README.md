@@ -1,4 +1,20 @@
-# ugopt — xếp đội Underground tối ưu (chạy trên máy, offline)
+# UG Optimizer — app trên máy tính (offline)
+
+## UGOptimizer.exe — giao diện giống web (khuyên dùng)
+1. Giải nén `UGOptimizer.exe` ra một thư mục bất kỳ.
+2. Lưu file game `app.xxxxxxxxxx.js` vào **Downloads** (như mọi lần) hoặc để cạnh `UGOptimizer.exe`.
+3. **Bấm đúp `UGOptimizer.exe`.** Nếu Windows hiện “Windows protected your PC” → *More info* → *Run anyway* (file chưa ký số).
+4. Một cửa sổ mở ra, giao diện y như trang web (3 tab). App **tự nạp file game mới nhất**; không cần chọn file.
+5. Đóng cửa sổ là app tự tắt.
+
+- Không có màn hình đen. Cửa sổ dùng Edge (có sẵn trên Windows) ở chế độ ứng dụng; không có Edge thì dùng Chrome.
+- App chỉ chạy trên máy bạn (địa chỉ `127.0.0.1`), không kết nối Internet, không đụng tới tài khoản hay save game.
+- Dữ liệu của app (danh sách Pokémon, kết quả, bộ nhớ đệm) nằm ở `%LOCALAPPDATA%\UGOptimizer`. Xóa thư mục này là xóa sạch app.
+- Danh sách Pokémon của app tách riêng với trang web: muốn chuyển qua, trên web bấm **Xuất** ở tab 1, rồi trong app bấm **Nhập** và dán.
+
+---
+
+# ugopt — bản dòng lệnh (cho ai cần chạy tự động)
 
 Dùng **đúng thuật toán của web** (file `core/ugcore.js`), nhưng chạy trực tiếp trên máy: không cần mở trình duyệt, dùng được tất cả các nhân CPU, và lưu kết quả vào file để lần sau chạy rất nhanh.
 
@@ -35,6 +51,6 @@ node cli/ugopt.js --bundle app.4a1547283b.js --roster pc.json --plan flooded:1,t
 
 Biome: `flooded`, `volcanic`, `crystal`, `dark`, `ancient`, `galleries` (= Tunnels).
 
-Luật xếp đội: mỗi con chỉ đi 1 đội; mỗi đội 3 loài khác nhau; Kyurem đen không chung đội với Zekrom hay Kyurem trắng; Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).
+Luật xếp đội: mỗi con chỉ đi 1 đội; mỗi đội 3 loài khác nhau, **chỉ 1 Mega**; Kyurem đen không chung đội với Zekrom hay Kyurem trắng; Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).
 
 Mục tiêu: tổng **Géode suprême kỳ vọng** cao nhất (bắt đầu dưới tầng 150 thì theo tổng số tầng). Ứng viên gồm đội mạnh khi chạy thử và đội khắc được cả biome (Pokémon hoang dã + Gardien); mọi đội được so trên cùng chuỗi ngẫu nhiên; khi chỉ cần ít đội, các đội dẫn đầu được chạy 100 lần trước khi chọn.

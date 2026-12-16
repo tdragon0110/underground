@@ -74,7 +74,7 @@ const env={build:null,cancelled:()=>false,
   const name=id=>{const k=(sp[id]||{}).key||String(id);const t=s=>s.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');let m=k.match(/^(.+)-mega(?:-([xy]))?$/);if(m)return 'Mega '+t(m[1])+(m[2]?' '+m[2].toUpperCase():'');m=k.match(/^(.+)-primal$/);if(m)return 'Primal '+t(m[1]);return t(k)};
   const label=m=>name(m.id)+(m.shiny?'✨':'')+(m.rank<5?` R${m.rank}`:'')+((m.level|0)<100?` Lv${m.level}`:'');
   const specOf=m=>({id:m.id,level:m.level||100,rank:m.rank|0,shiny:!!m.shiny,like:m.like||null,hate:m.hate||null,ban:m.ban||[]});
-  const R=ros.map(m=>{const s=sp[m.id];return {label:label(m),spec:specOf(m),num:s.num,pow:(s.bst||400)*(m.shiny?1.1:1)*(1+0.03*(m.rank||0))*((m.level||100)/100)}});
+  const R=ros.map(m=>{const s=sp[m.id];return {label:label(m),spec:specOf(m),num:s.num,mega:!!s.mega,pow:(s.bst||400)*(m.shiny?1.1:1)*(1+0.03*(m.rank||0))*((m.level||100)/100)}});
   let plan=null;if(A.plan){plan={};for(const p of A.plan.split(',')){const [th,c]=p.split(':');const k=th.trim().toLowerCase().replace('tunnels','galleries').replace('tunnel','galleries').replace('floor','flooded');plan[k]=+c||1}}
   const j={roster:R,themes:TH_ALL,teams:+A.teams||10,cap:+A.cap||3,plan,from,runs,region};
   console.log(`Nạp xong game (nhớ chỉ số: ${meta.memo?'có':'không'}) · ${threads} luồng · ${R.length} Pokémon · bắt đầu tầng ${from}`+(plan?` · ${Object.entries(plan).map(([k,v])=>TH_VI[k]+' '+v).join(', ')}`:` · ${j.teams} đội, tối đa ${j.cap}/biome`));
