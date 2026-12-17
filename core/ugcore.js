@@ -37,9 +37,14 @@ function covTop(CV,N,TH,numOk,K){
     const list=[...F.wild.map(f=>[f,0.5/Math.max(1,F.wild.length)]),...F.guard.map(f=>[f,0.5/Math.max(1,F.guard.length)])];
     const nf=list.length,L=new Float32Array(N*nf),w=new Float32Array(nf); list.forEach(([f,ww],k)=>w[k]=ww);
     for(let i=0;i<N;i++){const m=CV.mons[i];for(let k=0;k<nf;k++){const f=list[k][0],d1=dmg(m,f)/f.hp,d2=dmg(f,m)/m.hp;L[i*nf+k]=Math.log(d1<=0?0.05:d2<=0?8:Math.min(8,Math.max(0.05,d1/d2)));}}
-    const res=[],tmp=new Float32Array(nf);
-    for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){for(let k=0;k<nf;k++)tmp[k]=Math.max(L[i*nf+k],L[j*nf+k]);
-      for(let l=j+1;l<N;l++){const ix=[i,j,l];if(!numOk(ix))continue;let sc=0;for(let k=0;k<nf;k++){const v=L[l*nf+k];sc+=w[k]*(v>tmp[k]?v:tmp[k]);}res.push([sc,ix]);}}
+    // danh sách rất lớn (đội lý tưởng từ mọi Pokémon): chỉ xét các con mạnh tổng thể + các con khắc tốt từng đối thủ
+    let P=[...Array(N).keys()];
+    if(N>150){const avg=i=>{let a=0;for(let k=0;k<nf;k++)a+=w[k]*L[i*nf+k];return a};const S=new Set(P.slice().sort((a,b)=>avg(b)-avg(a)).slice(0,100));
+      for(let k=0;k<nf;k++)P.slice().sort((a,b)=>L[b*nf+k]-L[a*nf+k]).slice(0,4).forEach(i=>S.add(i));P=[...S].sort((a,b)=>a-b);}
+    let res=[],cut=-Infinity;const tmp=new Float32Array(nf),M=P.length;
+    for(let a=0;a<M;a++){const i=P[a];for(let b=a+1;b<M;b++){const j=P[b];for(let k=0;k<nf;k++)tmp[k]=Math.max(L[i*nf+k],L[j*nf+k]);
+      for(let c=b+1;c<M;c++){const l=P[c];let sc=0;for(let k=0;k<nf;k++){const v=L[l*nf+k];sc+=w[k]*(v>tmp[k]?v:tmp[k]);}if(sc<=cut)continue;const ix=[i,j,l];if(!numOk(ix))continue;res.push([sc,ix]);
+        if(res.length>8*K+2000){res.sort((x,y)=>y[0]-x[0]);res.length=K;cut=res[K-1][0];}}}}
     res.sort((a,b)=>b[0]-a[0]); out[th]=res.slice(0,K).map(x=>x[1]);}
   return out;
 }
@@ -111,6 +116,8 @@ async function optimize(j,env,onProg){
     await batch('Bước 2/5: thử các tổ hợp mạnh ở mỗi biome',jobs);
     const ref=[];for(const th of TH)[...C[th].values()].sort((a,b)=>M(b)-M(a)).slice(0,Math.min(30,Math.max(10,3*T))).forEach(c=>ref.push([th,c.ix,RF]));
     if(covSeeds)for(const th of TH)covSeeds[th].slice(0,SMALL?25:15).forEach(ix=>ref.push([th,ix,RF]));
+    // đội gợi ý sẵn (vd. các đội đã biết là tốt): đưa thẳng vào vòng chạy kỹ
+    if(Array.isArray(j.seeds))for(const s of j.seeds)if(s&&TH.includes(s.th)&&Array.isArray(s.ix)&&s.ix.length===3&&s.ix.every(i=>i>=0&&i<N)&&numOk(s.ix))ref.push([s.th,s.ix.slice().sort((a,b)=>a-b),RF]);
     await batch('Bước 3/5: chạy kỹ các đội tốt',ref.map(([th,ix])=>[th,ix,6]));
     {const keep=[];for(const th of TH){const mine=ref.filter(x=>x[0]===th).map(([t2,ix])=>C[th].get(key(ix))).filter(Boolean).sort((a,b)=>M(b)-M(a));mine.slice(0,Math.max(6,Math.ceil(mine.length/2))).forEach(c=>keep.push([th,c.ix,RF]));}
      await batch('Bước 3/5: chạy kỹ các đội tốt',keep);}
@@ -130,8 +137,10 @@ async function optimize(j,env,onProg){
     await fillUp();
     for(let rnd=1;rnd<=4;rnd++){
       const nb=[],parent=new Map();
+      // danh sách rất lớn: chỉ thử thay bằng các con mạnh nhất ở biome đó (theo chạy thử từng con) và mạnh nhất theo chỉ số
+      const SWP={};if(N>150)for(const th of TH)SWP[th]=[...new Set([...R.map((_,i)=>i).sort((a,b)=>solo[th][b]-solo[th][a]).slice(0,100),...statRank.slice(0,50)])];
       for(const c of sel)for(let p=0;p<3;p++){const rest=c.ix.filter((_,q)=>q!==p);
-        for(let i=0;i<N;i++){if(c.ix.includes(i))continue;const ix=[...rest,i];if(!numOk(ix))continue;const k=key(ix);if(!C[c.th].has(k))nb.push([c.th,ix,SMALL?6:3]);const pk=c.th+'|'+k;if(!parent.has(pk)||parent.get(pk)<M(c))parent.set(pk,M(c));}}
+        for(const i of (SWP[c.th]||R.keys())){if(c.ix.includes(i))continue;const ix=[...rest,i];if(!numOk(ix))continue;const k=key(ix);if(!C[c.th].has(k))nb.push([c.th,ix,SMALL?6:3]);const pk=c.th+'|'+k;if(!parent.has(pk)||parent.get(pk)<M(c))parent.set(pk,M(c));}}
       await batch('Bước 5/5: thử đổi từng thành viên (vòng '+rnd+')',nb);
       const prom=[];for(const [pk,pm] of parent){const [th,k]=pk.split('|');const c=C[th].get(k);if(c&&c.recs.length<RF&&M(c)>=pm-DT)prom.push([M(c)-pm,th,c.ix]);}
       prom.sort((a,b)=>b[0]-a[0]);
