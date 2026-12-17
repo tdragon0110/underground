@@ -77,6 +77,8 @@ const env={build:null,cancelled:()=>false,
   const R=ros.map(m=>{const s=sp[m.id];return {label:label(m),spec:specOf(m),num:s.num,mega:!!s.mega,pow:(s.bst||400)*(m.shiny?1.1:1)*(1+0.03*(m.rank||0))*((m.level||100)/100)}});
   let plan=null;if(A.plan){plan={};for(const p of A.plan.split(',')){const [th,c]=p.split(':');const k=th.trim().toLowerCase().replace('tunnels','galleries').replace('tunnel','galleries').replace('floor','flooded');plan[k]=+c||1}}
   const j={roster:R,themes:TH_ALL,teams:+A.teams||10,cap:+A.cap||3,plan,from,runs,region};
+  // --seeds tệp.json: [{th, mons:[[id,shiny],...]}] → các đội gợi ý sẵn
+  if(A.seeds){try{const SD=JSON.parse(fs.readFileSync(A.seeds,'utf8'));j.seeds=[];for(const t of SD){const used=new Set(),ix=[];for(const [id,sh] of t.mons){const i=R.findIndex((r,k)=>!used.has(k)&&r.spec.id===id&&!!r.spec.shiny===!!sh);if(i<0)break;used.add(i);ix.push(i)}if(ix.length===3)j.seeds.push({th:t.th,ix});}console.log('Đội gợi ý sẵn: '+j.seeds.length);}catch(e){console.log('Không đọc được --seeds: '+e.message)}}
   console.log(`Nạp xong game (nhớ chỉ số: ${meta.memo?'có':'không'}) · ${threads} luồng · ${R.length} Pokémon · bắt đầu tầng ${from}`+(plan?` · ${Object.entries(plan).map(([k,v])=>TH_VI[k]+' '+v).join(', ')}`:` · ${j.teams} đội, tối đa ${j.cap}/biome`));
   let lastPh='',lastT=0;const res=await CORE.optimize(j,env,(d,t,ph)=>{const now=Date.now();if(ph!==lastPh||now-lastT>15000){process.stdout.write(`  [${Math.round((now-t0)/1000)}s] ${ph} ${d}/${t}\n`);lastPh=ph;lastT=now}});
   saveCache();
