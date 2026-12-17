@@ -83,7 +83,7 @@ async function optimize(j,env,onProg){
   const key=ix=>ix.slice().sort((a,b)=>a-b).join(',');
   let M=c=>c.recs.reduce((a,r)=>a+r.f,0)/Math.max(1,c.recs.length), DT=15, curve=null, covSeeds=null, covAdd=0;
   let phase='',done=0,tot=1; const tick=k=>{done+=k;onProg(done,tot,phase)};
-  const CPFX=(env.build||'x')+'|'+j.region+'|'+j.from+'|'; const CACHE=await env.cacheLoad(CPFX); const dirty=new Set();
+  const CPFX=(env.build||'x')+'|'+j.region+'|'+j.from+'|'+(j.shb!=null?'shb'+Math.round(j.shb*1000)+'|':''); const CACHE=await env.cacheLoad(CPFX); const dirty=new Set();
   const tkey=(th,ix)=>th+'|'+ix.map(i=>specKey(R[i].spec)).sort().join(',');
   async function ens(th,ix,n){const k=key(ix);let c=C[th].get(k);
     if(!c){const sx=ix.slice().sort((a,b)=>specKey(R[a].spec)<specKey(R[b].spec)?-1:1);c={ix:ix.slice().sort((a,b)=>a-b),sx,th,recs:[],tk:tkey(th,ix)};const old=CACHE.get(c.tk);if(old)c.recs=old.map(unpackRec);C[th].set(k,c)}
