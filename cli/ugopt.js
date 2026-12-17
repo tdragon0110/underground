@@ -17,6 +17,7 @@ Tùy chọn:
   --cache ugcache.json   file lưu kết quả để lần sau chạy nhanh   --out ketqua.json
 Biome: flooded, volcanic, crystal, dark, ancient, galleries (= Tunnels)`;
 const readline=require('readline');
+const SHB=A.shiny!=null&&A.shiny!==''?(+A.shiny)/100:null;   // --shiny 16 → bản shiny mạnh hơn 16%
 const INTERACTIVE=!A.bundle||!A.roster;
 let RL=null,rlClosed=false,waiter=null;const lines=[];
 function initRL(){if(RL)return;RL=readline.createInterface({input:process.stdin});RL.on('line',l=>{if(waiter){const w=waiter;waiter=null;w(l)}else lines.push(l)});RL.on('close',()=>{rlClosed=true;if(waiter){const w=waiter;waiter=null;w('')}})}
@@ -51,7 +52,7 @@ let cacheFile=null;
 const ws=[],idle=[],q=[],cb={};let seq=0;
 function pump(){while(idle.length&&q.length){const w=idle.pop(),t=q.shift();cb[t.msg.id]=t;w.postMessage(t.msg)}}
 function call(msg){return new Promise((res,rej)=>{msg.id=++seq;q.push({msg,res,rej});pump()})}
-async function startPool(){await Promise.all(Array.from({length:threads},()=>new Promise((res,rej)=>{const w=new Worker(path.join(__dirname,'ugworker.js'),{workerData:{bundle:path.resolve(A.bundle)}});
+async function startPool(){await Promise.all(Array.from({length:threads},()=>new Promise((res,rej)=>{const w=new Worker(path.join(__dirname,'ugworker.js'),{workerData:{bundle:path.resolve(A.bundle),shb:SHB}});
   w.on('message',m=>{if(m.fail){rej(new Error(m.fail));return}if(m.ready){idle.push(w);res();pump();return}const t=cb[m.id];delete cb[m.id];idle.push(w);pump();m.err?t.rej(new Error(m.err)):t.res(m.r)});
   w.on('error',rej);ws.push(w)})))}
 // ---- cache file ----
@@ -76,7 +77,7 @@ const env={build:null,cancelled:()=>false,
   const specOf=m=>({id:m.id,level:m.level||100,rank:m.rank|0,shiny:!!m.shiny,like:m.like||null,hate:m.hate||null,ban:m.ban||[]});
   const R=ros.map(m=>{const s=sp[m.id];return {label:label(m),spec:specOf(m),num:s.num,mega:!!s.mega,pow:(s.bst||400)*(m.shiny?1.1:1)*(1+0.03*(m.rank||0))*((m.level||100)/100)}});
   let plan=null;if(A.plan){plan={};for(const p of A.plan.split(',')){const [th,c]=p.split(':');const k=th.trim().toLowerCase().replace('tunnels','galleries').replace('tunnel','galleries').replace('floor','flooded');plan[k]=+c||1}}
-  const j={roster:R,themes:TH_ALL,teams:+A.teams||10,cap:+A.cap||3,plan,from,runs,region};
+  const j={roster:R,themes:TH_ALL,teams:+A.teams||10,cap:+A.cap||3,plan,from,runs,region,shb:SHB};
   // --seeds tệp.json: [{th, mons:[[id,shiny],...]}] → các đội gợi ý sẵn
   if(A.seeds){try{const SD=JSON.parse(fs.readFileSync(A.seeds,'utf8'));j.seeds=[];for(const t of SD){const used=new Set(),ix=[];for(const [id,sh] of t.mons){const i=R.findIndex((r,k)=>!used.has(k)&&r.spec.id===id&&!!r.spec.shiny===!!sh);if(i<0)break;used.add(i);ix.push(i)}if(ix.length===3)j.seeds.push({th:t.th,ix});}console.log('Đội gợi ý sẵn: '+j.seeds.length);}catch(e){console.log('Không đọc được --seeds: '+e.message)}}
   console.log(`Nạp xong game (nhớ chỉ số: ${meta.memo?'có':'không'}) · ${threads} luồng · ${R.length} Pokémon · bắt đầu tầng ${from}`+(plan?` · ${Object.entries(plan).map(([k,v])=>TH_VI[k]+' '+v).join(', ')}`:` · ${j.teams} đội, tối đa ${j.cap}/biome`));

@@ -11,6 +11,8 @@ const ctx={AbortController,AbortSignal,atob,btoa,Blob,Headers,Request,Response,D
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'..','core','ugshim.js'),'utf8'),ctx);vm.runInContext('globalThis.__FAST=true',ctx);
 try{vm.runInContext(P.code,ctx,{filename:'game.js'})}catch(e){}
 const PC=ctx.__PC; if(!PC||!PC.Underground){parentPort.postMessage({fail:'Không tìm thấy bộ máy Underground'});return;}
+// --shiny N: bản shiny mạnh hơn bản thường N% (thay cho thưởng Pokédex shiny, vốn bằng 0 khi mô phỏng)
+if(workerData.shb!=null&&PC.CONFIG){PC.CONFIG.SHINY_DEX={...(PC.CONFIG.SHINY_DEX||{}),ON:false};PC.CONFIG.SHINY_STAT_BONUS=+workerData.shb;}
 {const proto=Object.getPrototypeOf(PC);for(const k of CORE.moduleNames(raw)){const v=proto[k];if(v!==undefined)try{Object.defineProperty(PC,k,{value:v,writable:true,configurable:true,enumerable:true})}catch(e){}}
  try{const T=PC.TASTES,om=T.mult,wm=new WeakMap();T.mult=function(t,st){if(!t||typeof t!=='object')return om.call(this,t,st);let mm=wm.get(t);if(!mm){mm=new Map();wm.set(t,mm)}let v=mm.get(st);if(v===undefined){v=om.call(this,t,st);mm.set(st,v)}return v}}catch(e){}
  try{const S0=PC.STORY,oc=S0.capOf,cm=new Map();S0.capOf=function(c){if(cm.has(c))return cm.get(c);const v=oc.call(this,c);cm.set(c,v);return v};const ol=S0.levelCap,lm=new Map();S0.levelCap=function(a){const k=(a?a.unlocked:'-')+'|'+(a&&a.badges?a.badges.length:'-');if(lm.has(k))return lm.get(k);const v=ol.call(this,a);lm.set(k,v);return v}}catch(e){}}

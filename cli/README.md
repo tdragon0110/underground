@@ -47,6 +47,8 @@ node cli/ugopt.js --bundle app.4a1547283b.js --roster pc.json --plan flooded:1,t
 | `--threads N` | số luồng | số nhân − 1 |
 | `--minrank 5` | chỉ dùng con từ rank này | 0 |
 | `--cache ugcache.json` | file lưu kết quả (lần sau nhanh hơn) | `ugcache.json` |
+| `--shiny 16` | bản shiny mạnh hơn bản thường 16% (giống ô cài đặt trên web) | không cộng |
+| `--seeds teams.json` | đội gợi ý sẵn `[{th, mons:[[id,shiny],…]}]`, được chạy kỹ ngay | — |
 | `--out ketqua.json` | lưu kết quả ra file | — |
 
 Biome: `flooded`, `volcanic`, `crystal`, `dark`, `ancient`, `galleries` (= Tunnels).
