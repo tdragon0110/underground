@@ -17,3 +17,6 @@ Mở trang: xem mục **Pages** của repo này.
 - Mỗi đội 3 loài khác nhau, **chỉ 1 Mega** (luật của game).
 - Kyurem đen không chung đội với Zekrom hay Kyurem trắng; Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).
 - Xếp nhiều đội: mỗi con chỉ đi 1 đội.
+
+## Shiny mạnh hơn bản thường
+Trong game, Pokémon shiny được cộng chỉ số theo Pokédex shiny của vùng nó thuộc về (0–20%). Khi mô phỏng, mức này luôn bằng 0, nên web/app có ô **Shiny mạnh hơn bản thường** (tab 2, mặc định +16%) để cộng cho mọi Pokémon shiny. Kết quả lưu sẵn được tách theo mức này.
