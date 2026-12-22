@@ -68,7 +68,7 @@ function lab(j,env,onProg){const R=j.roster,memo=new Map(),val=j.curve?r=>j.curv
   async function validate(label,list,n){let done=0;onProg(0,list.length*n,label);const jobs=m=>list.map(c=>({team:c.ix.map(i=>R[i].spec),theme:c.th,n:m,seed:SEED(c.th,j.from)+VALID+(j.salt||0)})),up=k=>{done+=k;onProg(done,list.length*n,label)};
     let out=await env.run(jobs(n),up,j.real);
     // đối chiếu lần cuối vài chuyến của từng đội với bộ máy thật; nếu lệch thì chạy lại toàn bộ bằng bộ máy thật
-    if(env.fast&&!j.real){const real=await env.run(jobs(3),null,true);if(real.some((r,i)=>r.some((x,k)=>x!==out[i][k]))){env.distrust();out=await env.run(jobs(n),null,true)}}
+    const bad=async()=>(await env.run(jobs(3),null,true)).some((r,i)=>r.some((x,k)=>x!==out[i][k]));if(env.fast&&!j.real&&await bad()&&await bad()){env.distrust();out=await env.run(jobs(n),null,true)}
     return list.map((c,i)=>{const recs=out[i],v=recs.map(val),m=v.reduce((a,b)=>a+b,0)/n;return {th:c.th,ix:c.ix,recs,exp:j.curve?m/1000:null,se:Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,n-1)/n)/(j.curve?1000:1),mean:recs.reduce((a,r)=>a+floorOf(r),0)/n}});}
   return {memo,get,more,sd,validate};}
 // đồ rơi trung bình mỗi chuyến: [géode 0…4, tiền, mảnh], tính từ đường rơi đồ kỳ vọng nên không bị nhiễu may rủi

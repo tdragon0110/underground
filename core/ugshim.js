@@ -13,9 +13,13 @@ function ugShim(G){
   if(G.addEventListener)for(const t of ['error','unhandledrejection'])G.addEventListener(t,e=>{try{e.preventDefault()}catch(x){}});
   else Object.assign(G,{addEventListener:nop,removeEventListener:nop,dispatchEvent:()=>true});
   // chỉ giữ hẹn giờ 0 ms (mô phỏng cần để nhường lượt); bỏ đồng hồ giao diện của game
-  const st=G.setTimeout.bind(G);G.setTimeout=(f,t,...a)=>(+t||0)<=1?st(()=>{try{f(...a)}catch(x){}},0):0;G.setInterval=()=>0;
+  // trong trình duyệt dùng MessageChannel thay cho hẹn giờ: trình duyệt hãm hẹn giờ khi bạn chuyển sang tab khác
+  let later=G.setTimeout.bind(G);if(G.postMessage&&G.MessageChannel){const c=new G.MessageChannel(),q=[];c.port1.onmessage=()=>q.shift()();later=f=>{q.push(f);c.port2.postMessage(0)}}
+  G.setTimeout=(f,t,...a)=>{if((+t||0)<=1)later(()=>{try{f(...a)}catch(x){}},0);return 0};G.setInterval=()=>0;
   // xúc xắc có hạt giống (mulberry32), gắn trước khi nạp game vì game giữ lại tham chiếu tới Math.random
   let s=Math.floor(Math.random()*4294967296)>>>0;const next=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+  // Chrome mới (tầng tối ưu Maglev) thỉnh thoảng gọi hàm so sánh của sort 2 lần, làm game tung thừa xúc xắc khi 2 bên bằng tốc độ → tự sắp danh sách 2 phần tử
+  const AP=G.Array.prototype,sort=AP.sort;Object.defineProperty(AP,'sort',{writable:true,configurable:true,value:function(f){const a=this[0],b=this[1];if(!f||this.length!==2||a===undefined||b===undefined)return sort.call(this,f);if(f(b,a)<0){this[0]=b;this[1]=a}return this}});
   G.Math.random=next;G.__rng={next,get:()=>s,set(v){s=v>>>0}};G.__FAST=true;
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=ugShim;
