@@ -1,22 +1,26 @@
 # Underground Simulator (offline)
 
-Công cụ mô phỏng Underground chạy hoàn toàn trong trình duyệt.
+Mô phỏng và xếp đội Underground, chạy hoàn toàn trên máy bạn.
 
-- Trang không gửi bất kỳ dữ liệu nào ra ngoài: chính sách CSP `connect-src 'none'` chặn mọi kết nối mạng.
-- File game phải tự nạp từ máy (tab 1). File chỉ được lưu trong trình duyệt của bạn (IndexedDB) và không được tải lên đây.
-- Không đăng nhập, không dùng tài khoản game.
+- Trang không gửi dữ liệu ra ngoài: chính sách CSP `connect-src 'none'` chặn mọi kết nối mạng. Không đăng nhập, không đụng tới tài khoản game.
+- File game (`app.*.js`) do bạn tự nạp ở tab 1, chỉ lưu trong trình duyệt của bạn, không được tải lên đây.
 
-Mở trang: xem mục **Pages** của repo này.
+## Cấu trúc
+| File | Việc |
+|---|---|
+| `core/ugshim.js` | môi trường giả để chạy file game trong luồng phụ (không trang web, không mạng, xúc xắc có hạt giống) |
+| `core/ugengine.js` | gọi bộ máy thật của game; đối chiếu bộ máy nhanh; chỉ số, Gardien, đồ rơi kỳ vọng |
+| `core/ugfast.js` | bộ máy nhanh: cùng công thức, cùng thứ tự tung xúc xắc với game, nhanh hơn ~200 lần |
+| `core/ugpool.js` | chia việc cho nhiều luồng |
+| `core/ugcore.js` | luật xếp đội và thuật toán: xếp T đội, tìm đội cho 1 biome, chạy thử |
+| `src/` | giao diện; `node src/build.js` ghép tất cả thành `index.html` |
+| `cli/` | app trên máy (`ugapp.js`) và bản dòng lệnh (`ugopt.js`) |
 
-
-## App chạy trên máy (cùng giao diện với web)
-
-`UGOptimizer.exe` mở một cửa sổ riêng giống hệt trang web, tự nạp file game mới nhất trong **Downloads**, chạy offline trên máy bạn. Hướng dẫn trong `cli/README.md`. Thuật toán dùng chung nằm ở `core/ugcore.js`; web nhúng đúng file này khi build.
+## Độ chính xác
+- Bộ máy nhanh chỉ được dùng khi các chuyến mẫu **khớp từng chuyến** (tầng, Gardien, lý do thua, số lượt) với bộ máy thật trong file game bạn nạp. Lệch là tự chuyển về bộ máy thật.
+- Con số báo ra lấy từ chuyến mới, không dùng lại các chuyến đã dùng để chọn đội; mỗi đội cuối được đối chiếu lại với bộ máy thật.
+- Giờ gửi đội: từ 20h đến 8h chiêu Ma/Bóng Tối mạnh hơn 10%, nên có ô chọn ngày/đêm.
+- Shiny: game cộng chỉ số theo Pokédex shiny của vùng (0–20%); ô **Shiny mạnh hơn bản thường** (mặc định +16%) cộng cho mọi Pokémon shiny.
 
 ## Luật xếp đội
-- Mỗi đội 3 loài khác nhau, **chỉ 1 Mega** (luật của game).
-- Kyurem đen không chung đội với Zekrom hay Kyurem trắng; Kyurem trắng không chung đội với Reshiram (shiny hay thường đều vậy).
-- Xếp nhiều đội: mỗi con chỉ đi 1 đội.
-
-## Shiny mạnh hơn bản thường
-Trong game, Pokémon shiny được cộng chỉ số theo Pokédex shiny của vùng nó thuộc về (0–20%). Khi mô phỏng, mức này luôn bằng 0, nên web/app có ô **Shiny mạnh hơn bản thường** (tab 2, mặc định +16%) để cộng cho mọi Pokémon shiny. Kết quả lưu sẵn được tách theo mức này.
+Mỗi đội 3 loài khác nhau, **1 Mega**; Kyurem đen không chung đội với Zekrom hay Kyurem trắng; Kyurem trắng không chung đội với Reshiram. Xếp nhiều đội: mỗi con đi 1 đội.
