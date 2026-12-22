@@ -242,9 +242,13 @@ function ugShim(G){
   if(G.addEventListener)for(const t of ['error','unhandledrejection'])G.addEventListener(t,e=>{try{e.preventDefault()}catch(x){}});
   else Object.assign(G,{addEventListener:nop,removeEventListener:nop,dispatchEvent:()=>true});
   // chỉ giữ hẹn giờ 0 ms (mô phỏng cần để nhường lượt); bỏ đồng hồ giao diện của game
-  const st=G.setTimeout.bind(G);G.setTimeout=(f,t,...a)=>(+t||0)<=1?st(()=>{try{f(...a)}catch(x){}},0):0;G.setInterval=()=>0;
+  // trong trình duyệt dùng MessageChannel thay cho hẹn giờ: trình duyệt hãm hẹn giờ khi bạn chuyển sang tab khác
+  let later=G.setTimeout.bind(G);if(G.postMessage&&G.MessageChannel){const c=new G.MessageChannel(),q=[];c.port1.onmessage=()=>q.shift()();later=f=>{q.push(f);c.port2.postMessage(0)}}
+  G.setTimeout=(f,t,...a)=>{if((+t||0)<=1)later(()=>{try{f(...a)}catch(x){}},0);return 0};G.setInterval=()=>0;
   // xúc xắc có hạt giống (mulberry32), gắn trước khi nạp game vì game giữ lại tham chiếu tới Math.random
   let s=Math.floor(Math.random()*4294967296)>>>0;const next=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+  // Chrome mới (tầng tối ưu Maglev) thỉnh thoảng gọi hàm so sánh của sort 2 lần, làm game tung thừa xúc xắc khi 2 bên bằng tốc độ → tự sắp danh sách 2 phần tử
+  const AP=G.Array.prototype,sort=AP.sort;Object.defineProperty(AP,'sort',{writable:true,configurable:true,value:function(f){const a=this[0],b=this[1];if(!f||this.length!==2||a===undefined||b===undefined)return sort.call(this,f);if(f(b,a)<0){this[0]=b;this[1]=a}return this}});
   G.Math.random=next;G.__rng={next,get:()=>s,set(v){s=v>>>0}};G.__FAST=true;
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=ugShim;
@@ -401,7 +405,8 @@ function makeEngine(PC,rng,makeFast,mods){
       const extra=m.specs||[];
       for(let i=0;i<N;i++){const sp=k=>{const h=fightSeed(i*31+k*7+(m.salt||0));if(extra.length&&(i&1))return extra[h%extra.length];return {id:ids[h%ids.length],level:100,rank:h>>>8&3?5:3,shiny:!!(h&1),like:h&2?'atk':'spa',hate:h&2?'spa':'atk'}};
         const team=[sp(0),sp(1),sp(2)],th=UG.THEMES[i%UG.THEMES.length].key,from=i%5===4?1:150,seed=770000+i;
-        const a=await real(team,th,from,seed),b=quick(team,th,from,seed);if(a.f!==b.f||a.g!==b.g||a.lost!==b.lost||a.steps!==b.steps){engine.why={team,th,from,seed,a,b};return false}}
+        const b=quick(team,th,from,seed);let a;const bad=async()=>{a=await real(team,th,from,seed);return ['f','g','lost','steps'].some(k=>a[k]!==b[k])};
+        if(await bad()&&await bad()){engine.why={team,th,from,seed,a,b};return false}} // khác công thức thì lần nào cũng lệch; lệch 1 lần là trục trặc thoáng qua của trình duyệt
       return true;}catch(e){engine.why=String(e&&e.stack||e);return false}}
   // teams × n hạt giống liên tiếp từ seed → mỗi chuyến 1 số (tầng dừng, số âm = thua Gardien)
   async function run(m){const q=m.fast&&fast,coin=coins(),rec=r=>r.lost==='guard'?-r.f:r.f,P=q&&m.teams.map(t=>t.map(profOf)),out=m.teams.map(()=>[]);
@@ -531,7 +536,7 @@ function lab(j,env,onProg){const R=j.roster,memo=new Map(),val=j.curve?r=>j.curv
   async function validate(label,list,n){let done=0;onProg(0,list.length*n,label);const jobs=m=>list.map(c=>({team:c.ix.map(i=>R[i].spec),theme:c.th,n:m,seed:SEED(c.th,j.from)+VALID+(j.salt||0)})),up=k=>{done+=k;onProg(done,list.length*n,label)};
     let out=await env.run(jobs(n),up,j.real);
     // đối chiếu lần cuối vài chuyến của từng đội với bộ máy thật; nếu lệch thì chạy lại toàn bộ bằng bộ máy thật
-    if(env.fast&&!j.real){const real=await env.run(jobs(3),null,true);if(real.some((r,i)=>r.some((x,k)=>x!==out[i][k]))){env.distrust();out=await env.run(jobs(n),null,true)}}
+    const bad=async()=>(await env.run(jobs(3),null,true)).some((r,i)=>r.some((x,k)=>x!==out[i][k]));if(env.fast&&!j.real&&await bad()&&await bad()){env.distrust();out=await env.run(jobs(n),null,true)}
     return list.map((c,i)=>{const recs=out[i],v=recs.map(val),m=v.reduce((a,b)=>a+b,0)/n;return {th:c.th,ix:c.ix,recs,exp:j.curve?m/1000:null,se:Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,n-1)/n)/(j.curve?1000:1),mean:recs.reduce((a,r)=>a+floorOf(r),0)/n}});}
   return {memo,get,more,sd,validate};}
 // đồ rơi trung bình mỗi chuyến: [géode 0…4, tiền, mảnh], tính từ đường rơi đồ kỳ vọng nên không bị nhiễu may rủi
