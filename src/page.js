@@ -14,7 +14,7 @@ let state={roster:[],single:{uids:['','','']},target:{uids:['','']},settings:{},
 try{Object.assign(state,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const S=state.settings;for(const [k,v] of Object.entries({theme:'volcanic',from:150,runs:200,region:'kalos',tab:'1',mode:'own',ownTeams:10,ownCap:3,ownPlan:{},threads:0,shinyBonus:16,night:0,farmView:'mine'}))if(S[k]==null)S[k]=v;
 if(!MODES[S.mode])S.mode='own';if(!S.v3){S.runs=200;S.v3=1}
-// PC của bạn (ảnh chụp 21/12), nạp 1 lần: thay các con từng nhập từ ảnh cũ, giữ nguyên con bạn tự thêm và các chiêu đã cấm
+// PC của bạn (đọc từ game 24/12), nạp 1 lần: thay các con từng nhập từ ảnh cũ, giữ nguyên con bạn tự thêm và các chiêu đã cấm
 if(!state.presets[PC_LIST.id]){const old=state.roster,known=new Set([...PC_LIST.old,...PC_LIST.mons.map(m=>m[0])]);
   state.roster=[...PC_LIST.mons.map(([id,level,rank,shiny,atk,pick])=>({uid:uid(),id,level,rank,shiny:!!shiny,like:atk?'atk':'spa',hate:atk?'spa':'atk',ban:old.find(x=>x.id===id&&!!x.shiny===!!shiny)?.ban||[],pick:!!pick})),...old.filter(m=>!known.has(m.id))];state.presets[PC_LIST.id]=1}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}};save();
